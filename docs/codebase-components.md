@@ -547,7 +547,7 @@ Rules, in order:
 
 1. The Google email must be verified (`email_verified`), otherwise the login fails with `email_not_verified`.
 2. A known Google identity (matched by Google subject) signs in as its user.
-3. Otherwise, an existing user with the same email (case-insensitive) gets a `GOOGLE` identity linked to it.
+3. Otherwise, an existing user with the same email gets a `GOOGLE` identity linked to it.
 4. Otherwise, the email must have a pending workspace invite. A new user is created and every pending invite for that email is accepted (`WorkspaceInviteService.acceptPendingInvites`).
 5. Anyone else is refused with `not_invited`, and no rows are written.
 
@@ -661,7 +661,7 @@ JPA entity mapped to `users`.
 Important fields:
 
 - `id`: UUID primary key.
-- `email`: login identifier.
+- `email`: login identifier. `setEmail` trims and lowercases it, and the database keeps it unique regardless of case (`V16__case_insensitive_user_email.sql`).
 - `displayName`, `avatarUrl`: profile fields.
 - `createdAt`, `updatedAt`, `deletedAt`: lifecycle fields (soft delete via `deletedAt`).
 
@@ -786,7 +786,7 @@ Source: [`UserRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflo
 
 Spring Data repository for `User`. Also backs `AuthenticationService.getInstanceStatus`/`bootstrap` via `count()`.
 
-Important queries include lookup by email.
+Important queries include `findByEmail`, which matches regardless of case.
 
 We need it to keep persistence access declarative and testable.
 
@@ -4610,7 +4610,7 @@ Source:
 Unit tests use JUnit 5, Mockito, and AssertJ; controller tests are `@WebMvcTest` with MockMvc. `*IT` classes start the whole app against a Postgres Testcontainer, with the Flyway migrations run by the `test` profile, and only run with `mvn -Pintegration-test verify`.
 
 - `ApplicationIntegrationTest`: shared integration test base with a Spring-managed PostgreSQL container, the real application context and security filters, transactional rollback, and database fixture helpers.
-- `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
+- `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; login matches the email regardless of case; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
 - `OAuth2UserProvisioningServiceTest`: Google login signs in a returning Google user, links Google to an existing account with the same email, creates an invited user and accepts their invites, and rejects uninvited or unverified emails. `GoogleLoginHandlerTest`: users without 2FA go to the app, users with 2FA lose the session and get a challenge, and failures redirect to the login page with an error code.
 - `ContactLifecycleIT`: merging reassigns identities and conversations and hides the source contact; deletion soft-deletes related data; merging two identities on the same channel is rejected.
 - `RelayFlowApiApplicationIT`: the application context starts against a real database. `RelayFlowApiApplicationSmokeTest`: the main class exists.

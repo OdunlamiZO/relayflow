@@ -81,7 +81,7 @@ class OAuth2UserProvisioningServiceTest {
         when(identityRepository.findByProviderAndProviderSubject(
                         AuthenticationProvider.GOOGLE, SUBJECT))
                 .thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
 
         service.provisionGoogleUser(googleUser(true));
 
@@ -100,7 +100,7 @@ class OAuth2UserProvisioningServiceTest {
         when(identityRepository.findByProviderAndProviderSubject(
                         AuthenticationProvider.GOOGLE, SUBJECT))
                 .thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(workspaceInviteService.hasPendingInvite(EMAIL)).thenReturn(true);
         when(workspaceInviteService.acceptPendingInvites(any())).thenReturn(List.of());
 
@@ -119,7 +119,7 @@ class OAuth2UserProvisioningServiceTest {
         when(identityRepository.findByProviderAndProviderSubject(
                         AuthenticationProvider.GOOGLE, SUBJECT))
                 .thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase(EMAIL)).thenReturn(Optional.empty());
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
         when(workspaceInviteService.hasPendingInvite(EMAIL)).thenReturn(false);
 
         assertThatThrownBy(() -> service.provisionGoogleUser(googleUser(true)))
@@ -149,7 +149,7 @@ class OAuth2UserProvisioningServiceTest {
                                         .isEqualTo(
                                                 OAuth2UserProvisioningService
                                                         .EMAIL_NOT_VERIFIED_ERROR));
-        verify(userRepository, never()).findByEmailIgnoreCase(any());
+        verify(userRepository, never()).findByEmail(any());
     }
 
     private static User user(String displayName) {

@@ -128,7 +128,7 @@ public class AuthenticationService {
         UserIdentity identity = new UserIdentity();
         identity.setUser(user);
         identity.setProvider(AuthenticationProvider.EMAIL);
-        identity.setProviderSubject(request.email());
+        identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
         // The invite token vouches for the email, so no verification email is sent.
         identity.setVerified(true);
@@ -170,7 +170,7 @@ public class AuthenticationService {
         UserIdentity identity = new UserIdentity();
         identity.setUser(user);
         identity.setProvider(AuthenticationProvider.EMAIL);
-        identity.setProviderSubject(request.email());
+        identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
         // Mail delivery may not be configured yet, so a bootstrapped admin skips verification.
         identity.setVerified(true);

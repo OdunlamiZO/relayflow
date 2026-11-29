@@ -93,7 +93,7 @@ public class OAuth2UserProvisioningService extends OidcUserService {
 
     private Optional<User> linkExistingUser(String email, String subject) {
         return userRepository
-                .findByEmailIgnoreCase(email)
+                .findByEmail(email)
                 .map(
                         existingUser -> {
                             saveGoogleIdentity(existingUser, subject);

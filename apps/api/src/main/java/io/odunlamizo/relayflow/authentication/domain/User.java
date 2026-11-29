@@ -11,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -46,6 +47,10 @@ public class User {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    public void setEmail(String email) {
+        this.email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
 
     @PrePersist
     void prePersist() {
