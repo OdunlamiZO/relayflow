@@ -5,6 +5,7 @@ package io.odunlamizo.relayflow.configuration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.odunlamizo.relayflow.authentication.ApiKeyAuthenticationFilter;
 import io.odunlamizo.relayflow.authentication.EmailPasswordUserDetailsService;
+import io.odunlamizo.relayflow.authentication.GoogleLoginHandler;
 import io.odunlamizo.relayflow.authentication.OAuth2UserProvisioningService;
 import io.odunlamizo.relayflow.publicapi.PublicApiAuthenticationEntryPoint;
 import io.odunlamizo.relayflow.publicapi.PublicApiProblemWriter;
@@ -45,11 +46,15 @@ public class SecurityConfiguration {
 
     private final EmailPasswordUserDetailsService emailPasswordUserDetailsService;
 
+    private final GoogleLoginHandler googleLoginHandler;
+
     public SecurityConfiguration(
             OAuth2UserProvisioningService oauth2UserProvisioningService,
-            EmailPasswordUserDetailsService emailPasswordUserDetailsService) {
+            EmailPasswordUserDetailsService emailPasswordUserDetailsService,
+            GoogleLoginHandler googleLoginHandler) {
         this.oauth2UserProvisioningService = oauth2UserProvisioningService;
         this.emailPasswordUserDetailsService = emailPasswordUserDetailsService;
+        this.googleLoginHandler = googleLoginHandler;
     }
 
     @Bean
@@ -98,8 +103,7 @@ public class SecurityConfiguration {
     @Order(2)
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            @Value("${relayflow.auth.google.enabled:false}") boolean googleAuthenticationEnabled,
-            @Value("${relayflow.web.base-url:http://localhost:3000}") String webBaseUrl)
+            @Value("${relayflow.auth.google.enabled:false}") boolean googleAuthenticationEnabled)
             throws Exception {
         http.cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -134,13 +138,15 @@ public class SecurityConfiguration {
                 .httpBasic(AbstractHttpConfigurer::disable);
 
         if (googleAuthenticationEnabled) {
+            // Google asks for the openid scope, so its user lookup runs through oidcUserService.
             http.oauth2Login(
                     oauth2 ->
                             oauth2.userInfoEndpoint(
                                             userInformation ->
-                                                    userInformation.userService(
+                                                    userInformation.oidcUserService(
                                                             oauth2UserProvisioningService))
-                                    .defaultSuccessUrl(webBaseUrl, true));
+                                    .successHandler(googleLoginHandler)
+                                    .failureHandler(googleLoginHandler));
         }
 
         return http.build();

@@ -10,6 +10,14 @@ import { useLogin } from "@/hooks/use-login";
 import { useLogin2FA } from "@/hooks/use-login-2fa";
 import { BROWSER_API_BASE_URL } from "@/lib/api-base-url";
 
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  not_invited:
+    "This Google account isn't invited to RelayFlow. Ask your workspace owner for an invite.",
+  email_not_verified:
+    "Your Google account's email address isn't verified, so it can't be used to sign in.",
+  google_failed: "Google sign-in failed. Please try again.",
+};
+
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
@@ -22,6 +30,11 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParameters = useSearchParams();
   const returnUrl = searchParameters.get("returnUrl");
+  const googleErrorCode = searchParameters.get("error");
+  const googleErrorMessage = googleErrorCode
+    ? (GOOGLE_ERROR_MESSAGES[googleErrorCode] ??
+      GOOGLE_ERROR_MESSAGES.google_failed)
+    : null;
 
   const { mutate: login, isPending: isLoginPending } = useLogin();
   const { mutate: login2FA, isPending: is2FAPending } = useLogin2FA();
@@ -29,7 +42,9 @@ function LoginPageContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState<string | null>(
+    searchParameters.get("challenge")
+  );
   const [otp, setOtp] = useState("");
   const otpInputRef = useRef<HTMLInputElement>(null);
 
@@ -138,6 +153,7 @@ function LoginPageContent() {
           onClick={() => {
             setChallengeToken(null);
             setOtp("");
+            router.replace("/login");
           }}
           className="mt-4 w-full text-center text-sm text-neutral-500 hover:text-neutral-700"
         >
@@ -154,6 +170,15 @@ function LoginPageContent() {
       <p className="mb-6 mt-1 text-sm text-neutral-600">
         Sign in to your RelayFlow account
       </p>
+
+      {googleErrorMessage && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-red-border bg-red-bg px-3 py-2.5 text-sm text-red-text"
+        >
+          {googleErrorMessage}
+        </p>
+      )}
 
       <a
         href={`${BROWSER_API_BASE_URL}/oauth2/authorization/google`}

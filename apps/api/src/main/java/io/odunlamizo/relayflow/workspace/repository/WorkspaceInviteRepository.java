@@ -36,6 +36,16 @@ public interface WorkspaceInviteRepository extends JpaRepository<WorkspaceInvite
     Optional<WorkspaceInvite> findActivePendingByWorkspaceAndEmail(
             @Param("workspaceId") UUID workspaceId, @Param("email") String email);
 
+    /** Pending invites may still be expired; the service checks expiry. */
+    @Query(
+            """
+            SELECT i FROM WorkspaceInvite i
+            WHERE LOWER(i.email) = LOWER(:email)
+              AND i.acceptedAt   IS NULL
+              AND i.revokedAt    IS NULL
+            """)
+    List<WorkspaceInvite> findPendingByEmail(@Param("email") String email);
+
     @Query("SELECT i FROM WorkspaceInvite i WHERE i.workspaceId = :workspaceId AND i.id = :id")
     Optional<WorkspaceInvite> findInWorkspace(
             @Param("workspaceId") UUID workspaceId, @Param("id") UUID id);
