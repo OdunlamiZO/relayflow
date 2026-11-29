@@ -21,6 +21,8 @@ Every source file links to its section with a `// Docs: docs/codebase-components
   - [`AuthenticationService`](#authenticationservice)
   - [`EmailPasswordUserDetailsService`](#emailpassworduserdetailsservice)
   - [`OAuth2UserProvisioningService`](#oauth2userprovisioningservice)
+  - [`GoogleLoginHandler`](#googleloginhandler)
+  - [`TwoFactorChallengeService`](#twofactorchallengeservice)
   - [`PasswordResetService`](#passwordresetservice)
   - [`PasswordResetToken`](#passwordresettoken)
   - [`ProfileController`](#profilecontroller)
@@ -519,8 +521,8 @@ Important methods:
 - `signup`: rejects if the email is already registered, creates the `User`/`UserPreferences`/`UserIdentity` rows, marks the email identity verified without a round-trip (the invite itself is the vouch — `WorkspaceInviteService.acceptInvite` already applies a case-insensitive email match and rejects revoked/expired invites), then calls `acceptInvite` to add the user to the invite's workspace. The whole method is `@Transactional`, so a bad/expired/mismatched invite token rolls back the user rows created above.
 - `bootstrap`: guarded by `userRepository.count() == 0` (throws `409` otherwise). Creates the admin `User`/`UserPreferences`/`UserIdentity`, marks the identity verified for the same reason as signup (no mail server is guaranteed to be configured yet on a fresh instance), creates the first workspace via `WorkspaceService.createWorkspace`, and establishes a session.
 - `getInstanceStatus`: read-only check of `userRepository.count() > 0`, backing `bootstrapStatus`.
-- `login`: authenticates through Spring Security and returns user profile state or a short-lived 2FA challenge.
-- `login2FA`: verifies the TOTP challenge and establishes a session.
+- `login`: authenticates through Spring Security and returns user profile state or a short-lived 2FA challenge (issued by [`TwoFactorChallengeService`](#twofactorchallengeservice)).
+- `login2FA`: verifies the TOTP challenge and establishes a session. Google logins with 2FA turned on finish here too.
 - `getCurrentUser`: normalizes OAuth and email principals into `AuthenticatedUserResponse`.
 - `establishSession`: writes an authenticated security context into the session.
 - `establishSessionForUser`: creates a session without requiring plaintext password after signup, instance bootstrap, or 2FA completion.
@@ -539,9 +541,39 @@ We need it so the Spring authentication manager can validate email/password logi
 
 Source: [`OAuth2UserProvisioningService.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/authentication/OAuth2UserProvisioningService.java)
 
-Extends Spring's OAuth user service to provision or update users after Google login.
+Extends Spring's `OidcUserService` and decides who may sign in with Google. Google login asks for the `openid` scope, so this service is registered with `oidcUserService(...)` in `SecurityConfiguration`.
 
-We need it so Google login creates a local `User` record and returns consistent profile data.
+Rules, in order:
+
+1. The Google email must be verified (`email_verified`), otherwise the login fails with `email_not_verified`.
+2. A known Google identity (matched by Google subject) signs in as its user.
+3. Otherwise, an existing user with the same email gets a `GOOGLE` identity linked to it.
+4. Otherwise, the email must have a pending workspace invite. A new user is created and every pending invite for that email is accepted (`WorkspaceInviteService.acceptPendingInvites`).
+5. Anyone else is refused with `not_invited`, and no rows are written.
+
+Display name and avatar come from Google only when the user doesn't already have them.
+
+We need it so only existing users and invited people can sign in with Google, and each email belongs to one user.
+
+### `GoogleLoginHandler`
+
+Source: [`GoogleLoginHandler.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/authentication/GoogleLoginHandler.java)
+
+Success and failure handler for Google login.
+
+- Success: if the user has TOTP turned on, it invalidates the session Spring just created, issues a 2FA challenge, and redirects to `{webBaseUrl}/login?challenge=<token>`; the login page then shows the OTP step and calls `/auth/login/2fa`. Otherwise it redirects to `webBaseUrl`.
+- Failure: redirects to `{webBaseUrl}/login?error=<code>`, where the code is `not_invited`, `email_not_verified`, or `google_failed` for anything else.
+
+We need it so Google login respects RelayFlow's 2FA and the login page can explain why a Google login was refused.
+
+### `TwoFactorChallengeService`
+
+Source: [`TwoFactorChallengeService.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/authentication/TwoFactorChallengeService.java)
+
+- `hasTwoFactorEnabled(user)`: whether the user has an enabled TOTP method.
+- `issueChallenge(user)`: saves a `TwoFactorChallenge` that expires after five minutes and returns its token.
+
+We need it so password login and Google login issue 2FA challenges the same way.
 
 ### `PasswordResetService`
 
@@ -629,7 +661,7 @@ JPA entity mapped to `users`.
 Important fields:
 
 - `id`: UUID primary key.
-- `email`: login identifier.
+- `email`: login identifier. `setEmail` trims and lowercases it, and the database keeps it unique regardless of case (`V16__case_insensitive_user_email.sql`).
 - `displayName`, `avatarUrl`: profile fields.
 - `createdAt`, `updatedAt`, `deletedAt`: lifecycle fields (soft delete via `deletedAt`).
 
@@ -680,7 +712,7 @@ We need it to support TOTP today and future MFA methods without changing the `us
 
 Source: [`TwoFactorChallenge.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/authentication/domain/TwoFactorChallenge.java)
 
-JPA entity for short-lived login challenges issued after password verification when 2FA is enabled.
+JPA entity for short-lived login challenges issued after password or Google verification when 2FA is enabled.
 
 Important fields:
 
@@ -754,7 +786,7 @@ Source: [`UserRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflo
 
 Spring Data repository for `User`. Also backs `AuthenticationService.getInstanceStatus`/`bootstrap` via `count()`.
 
-Important queries include lookup by email.
+Important queries include `findByEmail`, which matches regardless of case.
 
 We need it to keep persistence access declarative and testable.
 
@@ -1040,8 +1072,9 @@ Important behaviors:
 - stores expiring invite tokens.
 - carries a permission set into accepted membership.
 - `acceptInvite(token, userId)`: idempotent on `ACCEPTED` (returns the workspace ID so the caller can redirect), throws `410 GONE` on `REVOKED`/`EXPIRED`, and requires a case-insensitive match between the accepting user's email and the invite's email (`403` otherwise).
+- `hasPendingInvite(email)` / `acceptPendingInvites(user)`: used by [`OAuth2UserProvisioningService`](#oauth2userprovisioningservice) to let an invited person create their account with Google and join every workspace that invited them.
 
-There is no open public signup endpoint — `AuthenticationController.signup` calls `AuthenticationService.signup`, which creates the user rows and then calls `acceptInvite` directly to add the new user to the invite's workspace, reusing all of the above validation. An invite is the only way to create an account outside of first-run instance bootstrap (see [Instance Bootstrap](#authenticationcontroller)).
+There is no open public signup endpoint — `AuthenticationController.signup` calls `AuthenticationService.signup`, which creates the user rows and then calls `acceptInvite` directly to add the new user to the invite's workspace, reusing all of the above validation. Google login follows the same rule: it only creates an account for an email with a pending invite. An invite is the only way to create an account outside of first-run instance bootstrap (see [Instance Bootstrap](#authenticationcontroller)).
 
 We need it for controlled onboarding of additional workspace users, and now for gating account creation entirely.
 
@@ -2957,7 +2990,7 @@ Source:
 - [`apps/web/src/app/workflows/[id]/layout.tsx`](../apps/web/src/app/workflows/[id]/layout.tsx)
 
 - `(authentication)/layout.tsx`: auth page shell.
-- `login/page.tsx`: login form and Google login entry point.
+- `login/page.tsx`: login form and Google login entry point. Shows the 2FA code step when the URL has `?challenge=<token>`, and a Google login error when it has `?error=<code>` (`not_invited`, `email_not_verified`, `google_failed`).
 - `signup/page.tsx`: signup form; requires a `?token=` invite token in the URL. Loads the invite preview via `useInvitePreview`, pre-fills the invite's email (read-only), and shows an "You need an invite" state with a link back to `/login` when no token is present. There is no self-serve signup — see [`WorkspaceInviteService`](#workspaceinviteservice).
 - `login/layout.tsx`, `signup/layout.tsx`: set the page title (`metadata`) and render the page unchanged.
 - login/signup `apiBaseUrl`: backend OAuth base URL used by Google buttons.
@@ -4508,6 +4541,8 @@ Vitest setup file (`setupFiles` in `vitest.config`): loads the `@testing-library
 Source:
 
 - [`AuthenticationIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/AuthenticationIT.java)
+- [`GoogleLoginHandlerTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/GoogleLoginHandlerTest.java)
+- [`OAuth2UserProvisioningServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/OAuth2UserProvisioningServiceTest.java)
 - [`ContactLifecycleIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/contact/ContactLifecycleIT.java)
 - [`ApplicationIntegrationTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/support/ApplicationIntegrationTest.java)
 
@@ -4575,7 +4610,8 @@ Source:
 Unit tests use JUnit 5, Mockito, and AssertJ; controller tests are `@WebMvcTest` with MockMvc. `*IT` classes start the whole app against a Postgres Testcontainer, with the Flyway migrations run by the `test` profile, and only run with `mvn -Pintegration-test verify`.
 
 - `ApplicationIntegrationTest`: shared integration test base with a Spring-managed PostgreSQL container, the real application context and security filters, transactional rollback, and database fixture helpers.
-- `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
+- `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; login matches the email regardless of case; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
+- `OAuth2UserProvisioningServiceTest`: Google login signs in a returning Google user, links Google to an existing account with the same email, creates an invited user and accepts their invites, and rejects uninvited or unverified emails. `GoogleLoginHandlerTest`: users without 2FA go to the app, users with 2FA lose the session and get a challenge, and failures redirect to the login page with an error code.
 - `ContactLifecycleIT`: merging reassigns identities and conversations and hides the source contact; deletion soft-deletes related data; merging two identities on the same channel is rejected.
 - `RelayFlowApiApplicationIT`: the application context starts against a real database. `RelayFlowApiApplicationSmokeTest`: the main class exists.
 - `HibernateJsonConfigurationTest`: JSON columns read arrays as Java lists.

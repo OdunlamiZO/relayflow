@@ -26,10 +26,6 @@ import io.odunlamizo.relayflow.workspace.dto.CreateWorkspaceRequest;
 import io.odunlamizo.relayflow.workspace.dto.WorkspaceResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -77,6 +73,8 @@ public class AuthenticationService {
 
     private final TwoFactorService twoFactorService;
 
+    private final TwoFactorChallengeService twoFactorChallengeService;
+
     private final CredentialEncryptionService encryptionService;
 
     public AuthenticationService(
@@ -91,6 +89,7 @@ public class AuthenticationService {
             AuthenticationManager authenticationManager,
             HttpSessionSecurityContextRepository securityContextRepository,
             TwoFactorService twoFactorService,
+            TwoFactorChallengeService twoFactorChallengeService,
             CredentialEncryptionService encryptionService) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
@@ -103,6 +102,7 @@ public class AuthenticationService {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.twoFactorService = twoFactorService;
+        this.twoFactorChallengeService = twoFactorChallengeService;
         this.encryptionService = encryptionService;
     }
 
@@ -128,7 +128,7 @@ public class AuthenticationService {
         UserIdentity identity = new UserIdentity();
         identity.setUser(user);
         identity.setProvider(AuthenticationProvider.EMAIL);
-        identity.setProviderSubject(request.email());
+        identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
         // The invite token vouches for the email, so no verification email is sent.
         identity.setVerified(true);
@@ -170,7 +170,7 @@ public class AuthenticationService {
         UserIdentity identity = new UserIdentity();
         identity.setUser(user);
         identity.setProvider(AuthenticationProvider.EMAIL);
-        identity.setProviderSubject(request.email());
+        identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
         // Mail delivery may not be configured yet, so a bootstrapped admin skips verification.
         identity.setVerified(true);
@@ -222,23 +222,10 @@ public class AuthenticationService {
 
         establishSession(request.email(), request.password(), httpRequest, httpResponse);
 
-        boolean has2FA =
-                mfaMethodRepository
-                        .findByUserAndType(user, MfaMethodType.TOTP)
-                        .map(UserMfaMethod::isEnabled)
-                        .orElse(false);
-
-        if (has2FA) {
+        if (twoFactorChallengeService.hasTwoFactorEnabled(user)) {
             invalidateSession(httpRequest, httpResponse);
 
-            String challengeToken = generateToken();
-            TwoFactorChallenge challenge = new TwoFactorChallenge();
-            challenge.setUser(user);
-            challenge.setToken(challengeToken);
-            challenge.setExpiresAt(Instant.now().plus(Duration.ofMinutes(5)));
-            challengeRepository.save(challenge);
-
-            log.info("Two-factor challenge issued {}", kv("userId", user.getId()));
+            String challengeToken = twoFactorChallengeService.issueChallenge(user);
 
             return new AuthenticatedUserResponse(
                     false, null, null, null, null, true, challengeToken);
@@ -413,13 +400,6 @@ public class AuthenticationService {
         }
 
         SecurityContextHolder.clearContext();
-    }
-
-    private static String generateToken() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-
-        return HexFormat.of().formatHex(bytes);
     }
 
     private String stringAttribute(Map<String, Object> attributes, String name) {

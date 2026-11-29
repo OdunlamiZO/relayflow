@@ -246,6 +246,20 @@ public class WorkspaceInviteService {
         return invite.getWorkspaceId();
     }
 
+    @Transactional(readOnly = true)
+    public boolean hasPendingInvite(String email) {
+        return inviteRepository.findPendingByEmail(email).stream()
+                .anyMatch(invite -> invite.status() == InviteStatus.PENDING);
+    }
+
+    @Transactional
+    public List<UUID> acceptPendingInvites(User user) {
+        return inviteRepository.findPendingByEmail(user.getEmail()).stream()
+                .filter(invite -> invite.status() == InviteStatus.PENDING)
+                .map(invite -> acceptInvite(invite.getToken(), user.getId()))
+                .toList();
+    }
+
     private String resolveDisplayName(UUID userId) {
         return userRepository
                 .findById(userId)

@@ -108,6 +108,27 @@ class AuthenticationIT extends ApplicationIntegrationTest {
     }
 
     @Test
+    void loginMatchesEmailRegardlessOfCase() throws Exception {
+        UUID id = passwordUser();
+        String email = id + "@example.com";
+        var result =
+                mvc.perform(
+                                post("/auth/login")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email.toUpperCase()
+                                                        + "\",\"password\":\"Old-password-123!\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+
+        mvc.perform(get("/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
     void requestWithoutAValidSessionIsUnauthorized() throws Exception {
         mvc.perform(get("/workspaces")).andExpect(status().isUnauthorized());
 

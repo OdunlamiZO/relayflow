@@ -46,7 +46,7 @@ public class EmailPasswordUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("No password credential set for: " + email);
         }
 
-        return User.withUsername(email)
+        return User.withUsername(user.getEmail())
                 .password(identity.getCredential())
                 .authorities(List.of())
                 .build();
