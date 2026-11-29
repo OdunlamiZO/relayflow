@@ -25,6 +25,21 @@ export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
 // Newest release first; each version must match a git tag and the date that tag was cut.
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.9.0",
+    date: "2026-11-29",
+    changes: {
+      changed: [
+        "Google login only works for existing accounts and for emails with a pending invite. An invited person who signs in with Google joins every workspace that invited them. Anyone else sees a message on the login page that their Google account isn't invited.",
+        "Signing in with Google using the email of an existing account links Google to that account.",
+        "Users with two-factor authentication turned on enter their authenticator code after signing in with Google.",
+        "Email addresses match regardless of capital letters when logging in, signing up, and checking invites, and are stored in lowercase.",
+      ],
+      fixed: [
+        "Google login checks the account before signing in and requires a verified Google email address. Before, any Google account got a signed-in session.",
+      ],
+    },
+  },
+  {
     version: "1.8.2",
     date: "2026-11-20",
     changes: {
