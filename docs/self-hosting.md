@@ -75,7 +75,7 @@ cp relayflow-plugin-example.jar plugins/
 docker compose --profile prod restart api
 ```
 
-The API logs each plugin it loads (`Plugin provider loaded`), and warns about one whose environment variables are missing (`Plugin provider isn't configured`). A plugin runs inside the API with
+The API logs the SHA-256 of each plugin JAR it finds (`Plugin JAR checksum`) and each plugin it loads (`Plugin provider loaded`), and warns about one whose environment variables are missing (`Plugin provider isn't configured`). A plugin runs inside the API with
 full access to its database and secrets, so install only plugins you trust. See
 [`plugins.md`](plugins.md) to write one.
 
