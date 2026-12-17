@@ -223,6 +223,12 @@ Every source file links to its section with a `// Docs: docs/codebase-components
   - [`KnowledgeSource`](#knowledgesource)
   - [Knowledge DTO Records](#knowledge-dto-records)
   - [`KnowledgeSourceRepository`](#knowledgesourcerepository)
+- [Broadcasts](#broadcasts)
+  - [`BroadcastService`](#broadcastservice)
+  - [`BroadcastDispatcher`](#broadcastdispatcher)
+  - [`Broadcast`](#broadcast)
+  - [Broadcast DTO Records](#broadcast-dto-records)
+  - [Broadcast Repositories](#broadcast-repositories)
 - [Workflow Repositories](#workflow-repositories)
 - [Frontend Route Components](#frontend-route-components)
   - [Root Layout Components](#root-layout-components)
@@ -1819,6 +1825,7 @@ Endpoints:
 - `getConversation`
 - `listMessages`
 - `sendMessage`: calls `MessagingService.createMessage` with `reopenIfClosed = false`, so a closed conversation stays closed.
+- `createBroadcast` (`POST /broadcasts`, `202`), `getBroadcast` (`GET /broadcasts/{broadcastId}`), `listBroadcastRecipients` (`GET /broadcasts/{broadcastId}/recipients`): see [`BroadcastService`](#broadcastservice).
 
 We need it so third-party systems can inspect conversations and send outbound replies for a workspace.
 
@@ -2925,6 +2932,66 @@ Source:
 Source: [`KnowledgeSourceRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/knowledge/repository/KnowledgeSourceRepository.java)
 
 `findByWorkspace`, `findInWorkspace`, `findByWorkspaceAndNames`, and `findAiAgentNamesReferencing(workspaceId, sourceName)`, a native query matching `{{sources.NAME.`, `{{sources.NAME[` or `{{sources.NAME}}` in an agent's `knowledge_base` JSON, so `rates` doesn't match `rates_v2`.
+
+## Broadcasts
+
+Broadcasts (package `io.odunlamizo.relayflow.broadcast`) send one message to many conversations through the public API. The caller gets a broadcast ID straight away, RelayFlow sends in the background, and the caller reads back each recipient's status.
+
+### `BroadcastService`
+
+Source: [`BroadcastService.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/BroadcastService.java)
+
+- `createBroadcast(workspaceId, request)`: saves the broadcast and one `BroadcastRecipient` per entry, in request order (`position` starts at 1). A `reference` already used in the workspace returns that broadcast and saves nothing, including when another request with the same `reference` saves it first (the unique constraint's `DataIntegrityViolationException` is caught outside the transaction and the saved broadcast is returned).
+  - Each recipient needs exactly one of `conversationId` and `contactId`; a `contactId` uses the contact's most recent conversation.
+  - `{{name}}` in the message (letters, digits and `_`, spaces allowed inside the braces) is filled from the recipient's `variables` by `render`. A missing variable, a filled-in message that's blank, or one over 4096 characters (`MAX_MESSAGE_LENGTH`) fails the whole request with `IllegalArgumentException` (`INVALID_REQUEST`).
+  - A conversation that can't be found, a contact with no conversation, and a repeat of an earlier recipient's conversation are saved as `SKIPPED` with the reason. The rest are `PENDING`.
+  - When nothing is `PENDING`, the broadcast is `COMPLETED` straight away.
+- `getBroadcast(workspaceId, broadcastId)`: the broadcast with counts per recipient status. Unknown or another workspace's ID throws `ResourceNotFoundException`.
+- `listRecipients(workspaceId, broadcastId, page, size)`: recipients by `position`, up to 100 a page.
+
+### `BroadcastDispatcher`
+
+Source: [`BroadcastDispatcher.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/BroadcastDispatcher.java)
+
+`sendDue()` runs every second and sends up to `MESSAGES_PER_SECOND` (10) `PENDING` recipients, oldest broadcast first. Each one goes through `MessagingService.createMessage` as an outbound `SYSTEM` message with `rawPayload.broadcastId`, without reopening a closed conversation, so it appears in the inbox and doesn't clear an escalation or AI draft. Success marks the recipient `SENT` with `messageId` and `sentAt`; any exception, such as a disabled channel, a conversation locked by a workflow, or WhatsApp refusing a message outside the 24-hour window, marks it `FAILED` with the exception message. After a batch, broadcasts with nothing `PENDING` are marked `COMPLETED`. Pending recipients are kept in the database, so sending carries on after a restart.
+
+`spring.task.scheduling.pool.size=4` gives scheduled jobs their own threads, so a slow batch doesn't hold up SSE heartbeats.
+
+### `Broadcast`
+
+Source:
+
+- [`Broadcast.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/domain/Broadcast.java)
+- [`BroadcastRecipient.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/domain/BroadcastRecipient.java)
+- [`BroadcastStatus.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/domain/BroadcastStatus.java)
+- [`BroadcastRecipientStatus.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/domain/BroadcastRecipientStatus.java)
+
+JPA entities (migration `V17__broadcasts.sql`).
+
+- `Broadcast` (`broadcasts`): `workspaceId`, `message`, `reference` (unique per workspace when set), `status` (`BroadcastStatus`: `SENDING`, `COMPLETED`), `createdAt`, `completedAt`.
+- `BroadcastRecipient` (`broadcast_recipients`, deleted with its broadcast): `broadcastId`, `position`, `conversationId`, `contactId`, `text` (the filled-in message), `status` (`BroadcastRecipientStatus`: `PENDING`, `SENT`, `FAILED`, `SKIPPED`), `error`, `messageId`, `sentAt`.
+
+### Broadcast DTO Records
+
+Source:
+
+- [`CreateBroadcastRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/dto/CreateBroadcastRequest.java)
+- [`BroadcastRecipientRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/dto/BroadcastRecipientRequest.java)
+- [`BroadcastResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/dto/BroadcastResponse.java)
+- [`BroadcastCounts.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/dto/BroadcastCounts.java)
+- [`BroadcastRecipientResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/dto/BroadcastRecipientResponse.java)
+
+`CreateBroadcastRequest` validates a message of up to 4096 characters, a `reference` of up to 200, and 1–1000 recipients. `BroadcastResponse` carries `BroadcastCounts` (`total`, `pending`, `sent`, `failed`, `skipped`).
+
+### Broadcast Repositories
+
+Source:
+
+- [`BroadcastRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/repository/BroadcastRepository.java)
+- [`BroadcastRecipientRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/broadcast/repository/BroadcastRecipientRepository.java)
+
+- `BroadcastRepository`: `findInWorkspace`, `findByReference`, and `completeFinished(now)`, which marks every `SENDING` broadcast with no `PENDING` recipient `COMPLETED`.
+- `BroadcastRecipientRepository`: `findNextPending` (oldest broadcast first, then `position`), `findByBroadcast`, and `countByStatus`.
 
 ## Workflow Repositories
 
@@ -4541,6 +4608,9 @@ Vitest setup file (`setupFiles` in `vitest.config`): loads the `@testing-library
 Source:
 
 - [`AuthenticationIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/AuthenticationIT.java)
+- [`BroadcastIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/broadcast/BroadcastIT.java)
+- [`BroadcastServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/broadcast/BroadcastServiceTest.java)
+- [`BroadcastDispatcherTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/broadcast/BroadcastDispatcherTest.java)
 - [`GoogleLoginHandlerTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/GoogleLoginHandlerTest.java)
 - [`OAuth2UserProvisioningServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/authentication/OAuth2UserProvisioningServiceTest.java)
 - [`ContactLifecycleIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/contact/ContactLifecycleIT.java)
@@ -4612,12 +4682,13 @@ Unit tests use JUnit 5, Mockito, and AssertJ; controller tests are `@WebMvcTest`
 - `ApplicationIntegrationTest`: shared integration test base with a Spring-managed PostgreSQL container, the real application context and security filters, transactional rollback, and database fixture helpers.
 - `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; login matches the email regardless of case; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
 - `OAuth2UserProvisioningServiceTest`: Google login signs in a returning Google user, links Google to an existing account with the same email, creates an invited user and accepts their invites, and rejects uninvited or unverified emails. `GoogleLoginHandlerTest`: users without 2FA go to the app, users with 2FA lose the session and get a challenge, and failures redirect to the login page with an error code.
+- `BroadcastIT`: a broadcast queues known conversations, skips unknown ones, reuses its `reference`, records a failed send, and completes. `BroadcastServiceTest`: variables are filled and a missing one or a blank result is rejected; unknown, contactless and duplicate recipients are skipped; a broadcast with nothing to send completes; a known reference, or one saved by a concurrent request, returns the existing broadcast; a recipient needs exactly one ID. `BroadcastDispatcherTest`: a sent message is a `SYSTEM` message and marks the recipient sent; a failure records its reason; finished broadcasts are completed after a batch.
 - `ContactLifecycleIT`: merging reassigns identities and conversations and hides the source contact; deletion soft-deletes related data; merging two identities on the same channel is rejected.
 - `RelayFlowApiApplicationIT`: the application context starts against a real database. `RelayFlowApiApplicationSmokeTest`: the main class exists.
 - `HibernateJsonConfigurationTest`: JSON columns read arrays as Java lists.
 - `RequestIdFilterTest`, `LogfmtLayoutTest`, `GelfJsonProviderTest`: request ID reuse and replacement, and the logfmt and GELF output formats.
 - `RateLimitFilterTest`: a public API rejection is a `RATE_LIMITED` problem; an internal one keeps `ErrorResponse`.
-- `PublicApiControllerTest`: every public API error code and its status. `PublicApiAuthenticationEntryPointTest`: missing and rejected keys. `PublicApiAuthenticationIT`: the same through the real security chain.
+- `PublicApiControllerTest`: every public API error code and its status, and broadcast creation (`202`, no recipients, a missing variable, an unknown broadcast). `PublicApiAuthenticationEntryPointTest`: missing and rejected keys. `PublicApiAuthenticationIT`: the same through the real security chain.
 - `WorkspaceControllerTest`, `WorkspaceServiceTest`, `SecretServiceTest`: workspace creation rules, contact tag definition rules, and secret encryption, lookup, and conflicts.
 - `ChannelAccountControllerTest`, `ChannelAccountMapperTest`: channel account endpoints, and the webhook URL each provider gets.
 - `ContactServiceTest`, `ContactTagServiceTest`, `ContactAccessServiceTest`, `PhoneNumberNormalizerTest`, `ReservedContactFieldResolverTest`: contact delete and merge webhooks and cleanup, tag rules, whitelist checks, number normalization, and derived reserved fields.
