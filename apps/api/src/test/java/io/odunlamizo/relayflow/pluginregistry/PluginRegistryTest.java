@@ -44,6 +44,15 @@ class PluginRegistryTest {
     }
 
     @Test
+    void sha256MatchesTheFileContents() throws IOException {
+        Path file = directory.resolve("plugin.jar");
+        Files.writeString(file, "abc");
+
+        assertThat(PluginRegistry.sha256(file))
+                .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    @Test
     void aMissingDirectoryLoadsNothing() {
         PluginRegistry registry =
                 new PluginRegistry(directory.resolve("absent").toString(), new MockEnvironment());

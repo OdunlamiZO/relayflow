@@ -5167,7 +5167,7 @@ Source: [`StorageRequest.java`](../packages/plugin-api/src/main/java/io/odunlami
 
 Source: [`PluginRegistry.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/pluginregistry/PluginRegistry.java)
 
-Loads every `ChatModelProvider`, `TranscriptionProvider`, and `StorageProvider` at startup from JARs anywhere under `relayflow.plugins.directory` (`RELAYFLOW_PLUGINS_DIRECTORY`, default `plugins`) and from the API's own classpath, then calls each provider's `initialize`. A provider that fails to load or initialize is logged and skipped, and one that loads with a configuration problem logs `Plugin provider isn't configured`; two providers of one type with the same ID stop startup. Exposes the providers sorted by display name and `find*Provider(id)` lookups. `configurationProblem(provider)` calls the provider's check and treats an exception from it as a problem too.
+Loads every `ChatModelProvider`, `TranscriptionProvider`, and `StorageProvider` at startup from JARs anywhere under `relayflow.plugins.directory` (`RELAYFLOW_PLUGINS_DIRECTORY`, default `plugins`) and from the API's own classpath, then calls each provider's `initialize`. Each JAR found is logged as `Plugin JAR checksum` with its path under the plugins directory and its SHA-256. A provider that fails to load or initialize is logged and skipped, and one that loads with a configuration problem logs `Plugin provider isn't configured`; two providers of one type with the same ID stop startup. Exposes the providers sorted by display name and `find*Provider(id)` lookups. `configurationProblem(provider)` calls the provider's check and treats an exception from it as a problem too.
 
 #### `EnvironmentProviderSettings`
 

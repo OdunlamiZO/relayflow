@@ -10,12 +10,16 @@ import io.odunlamizo.relayflow.plugin.ProviderSettings;
 import io.odunlamizo.relayflow.plugin.StorageProvider;
 import io.odunlamizo.relayflow.plugin.TranscriptionProvider;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,6 +87,22 @@ public class PluginRegistry {
         }
     }
 
+    static String sha256(Path file) throws IOException {
+        try (InputStream input = Files.newInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+
+            while ((read = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 isn't available", exception);
+        }
+    }
+
     private static ClassLoader pluginClassLoader(Path directory) {
         ClassLoader parent = PluginRegistry.class.getClassLoader();
 
@@ -95,16 +115,22 @@ public class PluginRegistry {
         }
 
         try (Stream<Path> files = Files.walk(directory)) {
-            URL[] jars =
-                    files.filter(file -> file.toString().endsWith(".jar"))
-                            .sorted()
-                            .map(PluginRegistry::toUrl)
-                            .toArray(URL[]::new);
+            List<Path> jarFiles =
+                    files.filter(file -> file.toString().endsWith(".jar")).sorted().toList();
 
             log.info(
                     "Plugin JARs found {} {}",
                     kv("directory", directory.toAbsolutePath()),
-                    kv("count", jars.length));
+                    kv("count", jarFiles.size()));
+
+            for (Path jarFile : jarFiles) {
+                log.info(
+                        "Plugin JAR checksum {} {}",
+                        kv("jar", directory.relativize(jarFile)),
+                        kv("sha256", sha256(jarFile)));
+            }
+
+            URL[] jars = jarFiles.stream().map(PluginRegistry::toUrl).toArray(URL[]::new);
 
             return new URLClassLoader(jars, parent);
         } catch (IOException exception) {
