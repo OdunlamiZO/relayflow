@@ -12,6 +12,7 @@ on:
       - "docker-compose.yml"
       - ".env.example"
       - "infra/docker/caddy/Caddyfile"
+      - "packages/contracts/openapi.yaml"
   workflow_dispatch:
 
 permissions:

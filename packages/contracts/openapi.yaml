@@ -2783,6 +2783,8 @@ paths:
               additionalProperties:
                 type: string
                 nullable: true
+              example:
+                kyc_status: verified
       responses:
         "200":
           description: The contact's tags after the update
@@ -3163,9 +3165,11 @@ components:
         mimeType:
           type: string
           nullable: true
+          example: audio/ogg
         durationSeconds:
           type: integer
           nullable: true
+          example: 7
         stored:
           type: boolean
           description: True when the recording plays from `GET /conversations/{conversationId}/messages/{messageId}/audio`.
@@ -3637,6 +3641,7 @@ components:
       properties:
         text:
           type: string
+          example: Your order has shipped and arrives tomorrow.
 
     CreateWorkflowDefinitionRequest:
       type: object
@@ -4055,6 +4060,8 @@ components:
           type: object
           additionalProperties:
             type: string
+          example:
+            kyc_status: verified
 
     PublicCreateBroadcastRequest:
       type: object
@@ -4069,6 +4076,7 @@ components:
           maxLength: 200
           nullable: true
           description: Your own ID for the broadcast; sending it again returns the same broadcast.
+          example: agm-reminder-2026
         recipients:
           type: array
           minItems: 1
@@ -4079,6 +4087,10 @@ components:
     PublicBroadcastRecipientRequest:
       type: object
       description: Set exactly one of `conversationId` and `contactId`.
+      example:
+        conversationId: 6f1c2a3e-5b8d-4c1f-9e2a-7d3b4c5e6f70
+        variables:
+          firstName: Ade
       properties:
         conversationId:
           type: string
@@ -4106,8 +4118,10 @@ components:
         reference:
           type: string
           nullable: true
+          example: agm-reminder-2026
         message:
           type: string
+          example: Hi {{firstName}}, the meeting is on Saturday.
         status:
           type: string
           enum: [SENDING, COMPLETED]
@@ -4124,6 +4138,12 @@ components:
     PublicBroadcastCounts:
       type: object
       required: [total, pending, sent, failed, skipped]
+      example:
+        total: 250
+        pending: 248
+        sent: 0
+        failed: 0
+        skipped: 2
       properties:
         total:
           type: integer
@@ -4592,10 +4612,13 @@ components:
         contactDisplayName:
           type: string
           nullable: true
+          example: Amara K.
         contactTags:
           type: object
           additionalProperties:
             type: string
+          example:
+            kyc_status: verified
         channelAccountId:
           type: string
           format: uuid
@@ -4604,6 +4627,7 @@ components:
         channelAccountName:
           type: string
           nullable: true
+          example: Support bot
         status:
           $ref: "#/components/schemas/ConversationStatus"
         lockedByWorkflow:
@@ -4628,6 +4652,7 @@ components:
         escalationReason:
           type: string
           nullable: true
+          example: Customer asked for a person
         createdAt:
           type: string
           format: date-time
@@ -4666,13 +4691,16 @@ components:
         text:
           type: string
           nullable: true
+          example: Hi, how much is delivery to Lagos?
         providerMessageId:
           type: string
           nullable: true
+          example: "4821"
         rawPayload:
           type: object
           additionalProperties: true
           nullable: true
+          example: {}
         createdAt:
           type: string
           format: date-time

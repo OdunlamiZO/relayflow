@@ -16,12 +16,19 @@ export function Footer() {
             RelayFlow
           </span>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link
               href="/docs/self-hosting"
               className="text-xs font-semibold text-neutral-600 transition-colors hover:text-accent"
             >
               Setup docs
+            </Link>
+
+            <Link
+              href="/docs/public-api"
+              className="text-xs font-semibold text-neutral-600 transition-colors hover:text-accent"
+            >
+              API docs
             </Link>
 
             <Link

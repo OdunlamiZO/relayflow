@@ -417,6 +417,7 @@ Every source file links to its section with a `// Docs: docs/codebase-components
 - [`apps/marketing`](#appsmarketing)
   - [`deployment-artifacts.ts` And The Self-Hosting Docs Page](#deployment-artifactsts-and-the-self-hosting-docs-page)
   - [Changelog Page And `changelog.ts`](#changelog-page-and-changelogts)
+  - [Public API Docs Page And `public-api.ts`](#public-api-docs-page-and-public-apits)
   - [Marketing Components](#marketing-components)
 
 ## Backend Application And Configuration
@@ -5432,9 +5433,9 @@ A static marketing site — no server, no database, no backend of any kind. Buil
 static export (`output: "export"` in `next.config.mjs`) and deployed to GitHub Pages by
 `.github/workflows/deploy-pages.yml` on every push to `main` that touches this app.
 
-Three pages: `page.tsx` (the landing page, linking to the GitHub repo and to the self-hosting
-docs), `app/docs/self-hosting/page.tsx` (the public setup guide), and `app/changelog/page.tsx`
-(release notes).
+Four pages: `page.tsx` (the landing page, linking to the GitHub repo and to the self-hosting
+docs), `app/docs/self-hosting/page.tsx` (the public setup guide), `app/docs/public-api/page.tsx`
+(the public API reference), and `app/changelog/page.tsx` (release notes).
 
 We need it so RelayFlow has a public-facing site describing the product and pointing visitors at
 the repo and the self-hosting docs, with zero infrastructure of its own to operate.
@@ -5476,6 +5477,28 @@ Source:
 
 We need it so users can see what changed in each release they upgrade to.
 
+### Public API Docs Page And `public-api.ts`
+
+Source:
+
+- [`apps/marketing/src/app/docs/public-api/page.tsx`](../apps/marketing/src/app/docs/public-api/page.tsx)
+- [`apps/marketing/src/components/ApiEndpointCard.tsx`](../apps/marketing/src/components/ApiEndpointCard.tsx)
+- [`apps/marketing/src/lib/public-api.test.ts`](../apps/marketing/src/lib/public-api.test.ts)
+- [`apps/marketing/src/lib/public-api.ts`](../apps/marketing/src/lib/public-api.ts)
+
+`app/docs/public-api/page.tsx` (`PublicApiDocsPage`) is the reference for `/public/v1`, built from `packages/contracts/openapi.yaml` **at build time**, so it lists exactly what the contract does. It has quick facts (base URL, `X-Api-Key`, rate limit), a sticky endpoint list on large screens, one card per endpoint, and an error table built from the `Problem` schema's `code` values, with each code's status and meaning in `ERROR_CODE_DETAILS`.
+
+- `loadPublicApiReference()`: reads the contract from the repo root and calls `buildPublicApiReference(document)`, which keeps paths under `PUBLIC_API_PREFIX` and groups them as Conversations, Messages (paths with `/messages`), Contacts, and Broadcasts, in that order; any other first path segment becomes its own group after those.
+- Each `ApiEndpoint` has an `id` from its `operationId` (`publicCreateBroadcast` → `public-create-broadcast`, used as the card's anchor), its parameters and request body fields as `ApiField`s from `fieldsFor` (nested fields as `recipients[].variables`, up to three levels, with length and item limits in the description), request and response examples from `exampleFor`, its error responses with the `code`s in their examples, and a `curl` command from `curlFor` against `EXAMPLE_API_BASE_URL`.
+- `exampleFor` uses a schema's `example`, then the first `enum` value, then builds arrays and objects from their parts; `allOf` parts are merged. Leftover scalars are a fixed UUID or date-time, `0`, `false`, `null` for a nullable plain string, or `"string"`. Adding an `example` in the contract is how an example on the page is improved.
+- `ApiEndpointCard` (`ApiEndpointCard.tsx`) renders one endpoint: `MethodBadge`, the path, the summary and description, parameter and body tables, errors, and the request and response in dark `CopyableCodeBlock`s. `InlineCode` turns `` `text` `` in descriptions into code.
+
+`public-api.test.ts` checks grouping, endpoint details, nested fields, examples and the `curl` command against a small sample contract, and that the real contract loads with the broadcast endpoints.
+
+`.github/workflows/deploy-pages.yml` also runs when `packages/contracts/openapi.yaml` changes, so the page follows the contract.
+
+We need it so integrators can find every public endpoint with working examples, without the reference drifting from the API.
+
 ### Marketing Components
 
 Source:
@@ -5483,9 +5506,11 @@ Source:
 - [`apps/marketing/src/components/CopyableCodeBlock.tsx`](../apps/marketing/src/components/CopyableCodeBlock.tsx)
 - [`apps/marketing/src/components/CtaButton.tsx`](../apps/marketing/src/components/CtaButton.tsx)
 - [`apps/marketing/src/components/Footer.tsx`](../apps/marketing/src/components/Footer.tsx)
+- [`apps/marketing/src/components/SiteHeader.tsx`](../apps/marketing/src/components/SiteHeader.tsx)
 
 - `CtaButton`: a link styled as one of three button variants (`nav`, `hero`, `cta`).
-- `CopyableCodeBlock`: a filename header, a copy button, and the file's contents; used for the embedded deployment files.
-- `Footer`: links to the self-hosting docs, the changelog, and the GitHub repo.
+- `CopyableCodeBlock`: a filename header, a copy button, and the file's contents; used for the embedded deployment files and, with `tone="dark"`, the API reference's requests and responses.
+- `SiteHeader`: the sticky top navigation on every page — logo, API, Docs and Changelog links (the current page is highlighted, matched with `usePathname`), a GitHub icon (`GitHubMark`), and Get started. Below `md` the links move into a menu opened by a button and closed by a link tap or Escape. `wide` matches the API reference's wider layout.
+- `Footer`: links to the API docs, the self-hosting docs, the changelog, and the GitHub repo.
 
-We need them so the three pages share their buttons, code blocks, and footer.
+We need them so the four pages share their navigation, buttons, code blocks, and footer.

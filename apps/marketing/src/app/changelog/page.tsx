@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Footer } from "@/components/Footer";
+import { SiteHeader } from "@/components/SiteHeader";
 import {
   CHANGELOG_RELEASES,
   CHANGE_CATEGORY_LABELS,
@@ -20,31 +21,7 @@ export const metadata: Metadata = {
 export default function ChangelogPage() {
   return (
     <div className="min-h-screen bg-neutral-200 text-neutral-800">
-      <header className="sticky top-0 z-10 border-b border-neutral-300 bg-neutral-100/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-8">
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-sm font-bold tracking-tight text-accent"
-          >
-            <span
-              className="material-symbols-rounded text-[20px]"
-              aria-hidden="true"
-            >
-              account_tree
-            </span>
-            RelayFlow
-          </Link>
-
-          <Link
-            href={GITHUB_REPOSITORY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-lg bg-secondary px-3 py-2 text-sm font-semibold text-neutral-100 transition-colors hover:bg-secondary-dark"
-          >
-            GitHub
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto max-w-3xl px-6 py-16 sm:px-8 sm:py-20">
         <h1 className="text-[1.9rem] font-bold leading-[1.15] tracking-tight text-primary sm:text-[2.5rem]">

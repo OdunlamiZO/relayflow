@@ -11,6 +11,8 @@ static HTML/CSS/JS, no server, no API routes. `src/lib/deployment-artifacts.ts`
 reads `docker-compose.yml`, `.env.example`, and the Caddyfile from the repo
 root **at build time** and embeds them in `/docs/self-hosting` so that page
 never drifts from the real deployment files.
+`src/lib/public-api.ts` reads `packages/contracts/openapi.yaml` the same way to
+build the `/docs/public-api` reference, so it always matches the API.
 
 ## Deployment
 

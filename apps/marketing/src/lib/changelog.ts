@@ -25,6 +25,17 @@ export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
 // Newest release first; each version must match a git tag and the date that tag was cut.
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.10.0",
+    date: "2026-12-17",
+    changes: {
+      added: [
+        "POST /public/v1/broadcasts sends one message to up to 1000 conversations or contacts. {{name}} placeholders are filled from each recipient's variables, and a repeated reference returns the existing broadcast. Messages go out in the background, about 10 a second, and appear in each conversation.",
+        "GET /public/v1/broadcasts/{broadcastId} returns a broadcast's status and counts, and GET /public/v1/broadcasts/{broadcastId}/recipients lists each recipient as pending, sent, failed or skipped, with the reason.",
+        "The API logs the SHA-256 of each plugin JAR it loads (Plugin JAR checksum).",
+      ],
+    },
+  },
+  {
     version: "1.9.0",
     date: "2026-11-29",
     changes: {

@@ -1,8 +1,7 @@
 // Docs: docs/codebase-components.md#appsmarketing
-import Link from "next/link";
-
 import { CtaButton } from "@/components/CtaButton";
 import { Footer } from "@/components/Footer";
+import { SiteHeader } from "@/components/SiteHeader";
 
 const FEATURES = [
   {
@@ -47,6 +46,20 @@ const FEATURES = [
       "Assign conversations, leave notes, and work as a team. Built for organizations that need visibility and accountability at scale.",
     iconClass: "border-purple-border bg-purple-bg text-purple-text",
   },
+  {
+    icon: "campaign",
+    title: "Broadcasts",
+    description:
+      "Send one personalised message to thousands of customers with a single API call, and see who received it.",
+    iconClass: "border-teal-border bg-teal-bg text-teal-text",
+  },
+  {
+    icon: "api",
+    title: "Public API",
+    description:
+      "Message customers when something happens in your product, and keep contact tags in step with your own records.",
+    iconClass: "border-green-border bg-green-bg text-green-text",
+  },
 ];
 
 const PREVIEW_CONVERSATIONS = [
@@ -83,44 +96,7 @@ const PREVIEW_CONVERSATIONS = [
 export default function Home() {
   return (
     <div className="min-h-screen bg-neutral-200 text-neutral-800">
-      <header className="sticky top-0 z-10 border-b border-neutral-300 bg-neutral-100/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-8">
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-sm font-bold tracking-tight text-accent"
-          >
-            <span
-              className="material-symbols-rounded text-[20px]"
-              aria-hidden="true"
-            >
-              account_tree
-            </span>
-            RelayFlow
-          </Link>
-
-          <div className="flex items-center gap-5">
-            <Link
-              href="/changelog"
-              className="text-sm font-semibold text-neutral-600 transition-colors hover:text-accent"
-            >
-              Changelog
-            </Link>
-
-            <Link
-              href="https://github.com/OdunlamiZO/relayflow"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm font-semibold text-neutral-600 transition-colors hover:text-accent"
-            >
-              GitHub
-            </Link>
-
-            <CtaButton variant="nav" href="/docs/self-hosting">
-              Get started
-            </CtaButton>
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="border-b border-neutral-300 bg-neutral-100">
@@ -132,8 +108,8 @@ export default function Home() {
               </h1>
 
               <p className="mt-5 max-w-lg text-base leading-7 text-neutral-600">
-                Unified inbox, visual workflow automation, controllable HTTP
-                steps, and transparent execution logs — self-hosted on your own
+                Unified inbox, broadcasts, visual workflow automation, a public
+                API, and transparent execution logs — self-hosted on your own
                 infrastructure, so your data never leaves your servers.
               </p>
 
@@ -247,7 +223,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {FEATURES.map((feature) => (
                 <div
                   key={feature.title}
