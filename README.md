@@ -227,6 +227,9 @@ Public API requests authenticate with `X-Api-Key`:
 - `GET  /public/v1/conversations/{id}/messages`
 - `POST /public/v1/conversations/{id}/messages` — sends an outbound message; a closed conversation stays closed
 - `PUT  /public/v1/contacts/{id}/tags` — sets contact tags, e.g. `{"kyc_status": "verified"}`; `null` clears a tag; an undefined tag returns `UNKNOWN_TAG` and a value outside its allowed list returns `INVALID_TAG_VALUE`
+- `POST /public/v1/broadcasts` — sends one message to up to 1000 conversations, e.g. `{"message": "Hi {{firstName}}", "reference": "agm-2026", "recipients": [{"conversationId": "…", "variables": {"firstName": "Ade"}}]}`; a recipient can name a `contactId` instead; returns `202` straight away and sends about 10 messages a second; the same `reference` returns the existing broadcast
+- `GET  /public/v1/broadcasts/{id}` — status (`SENDING` or `COMPLETED`) and counts of pending, sent, failed and skipped recipients
+- `GET  /public/v1/broadcasts/{id}/recipients` — each recipient's status, with the reason for a failed or skipped one
 
 Every public API error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`application/problem+json`). Branch on `code`; `detail` says what went wrong:
 

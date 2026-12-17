@@ -18,6 +18,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.odunlamizo.relayflow.authentication.ApiKeyAuthentication;
+import io.odunlamizo.relayflow.broadcast.BroadcastService;
+import io.odunlamizo.relayflow.broadcast.domain.BroadcastStatus;
+import io.odunlamizo.relayflow.broadcast.dto.BroadcastCounts;
+import io.odunlamizo.relayflow.broadcast.dto.BroadcastResponse;
+import io.odunlamizo.relayflow.common.ResourceNotFoundException;
 import io.odunlamizo.relayflow.contact.ContactNotFoundException;
 import io.odunlamizo.relayflow.contact.ContactService;
 import io.odunlamizo.relayflow.contact.InvalidContactTagValueException;
@@ -26,6 +31,7 @@ import io.odunlamizo.relayflow.messaging.ConversationLockedException;
 import io.odunlamizo.relayflow.messaging.ConversationNotFoundException;
 import io.odunlamizo.relayflow.messaging.MessagingService;
 import io.odunlamizo.relayflow.telegram.TelegramSendException;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -51,6 +57,82 @@ class PublicApiControllerTest {
     @MockBean private MessagingService messagingService;
 
     @MockBean private ContactService contactService;
+
+    @MockBean private BroadcastService broadcastService;
+
+    @Test
+    void createBroadcastIsAccepted() throws Exception {
+        UUID broadcastId = UUID.randomUUID();
+        when(broadcastService.createBroadcast(eq(WORKSPACE_ID), any()))
+                .thenReturn(
+                        new BroadcastResponse(
+                                broadcastId,
+                                "announcement-42",
+                                "Hi {{firstName}}",
+                                BroadcastStatus.SENDING,
+                                new BroadcastCounts(1, 1, 0, 0, 0),
+                                Instant.now(),
+                                null));
+
+        mockMvc.perform(
+                        post("/public/v1/broadcasts")
+                                .principal(API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"message":"Hi {{firstName}}","reference":"announcement-42",
+                                         "recipients":[{"conversationId":"%s","variables":{"firstName":"Ade"}}]}
+                                        """
+                                                .formatted(UUID.randomUUID())))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").value(broadcastId.toString()))
+                .andExpect(jsonPath("$.counts.pending").value(1));
+    }
+
+    @Test
+    void broadcastWithoutRecipientsIsAProblem() throws Exception {
+        mockMvc.perform(
+                        post("/public/v1/broadcasts")
+                                .principal(API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"message\":\"Hello\",\"recipients\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void broadcastWithAMissingVariableIsAProblem() throws Exception {
+        when(broadcastService.createBroadcast(eq(WORKSPACE_ID), any()))
+                .thenThrow(
+                        new IllegalArgumentException(
+                                "Recipient 1 has no value for {{firstName}}."));
+
+        mockMvc.perform(
+                        post("/public/v1/broadcasts")
+                                .principal(API_KEY)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"message":"Hi {{firstName}}",
+                                         "recipients":[{"conversationId":"%s"}]}
+                                        """
+                                                .formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(
+                        jsonPath("$.detail").value("Recipient 1 has no value for {{firstName}}."));
+    }
+
+    @Test
+    void unknownBroadcastIsAProblem() throws Exception {
+        UUID broadcastId = UUID.randomUUID();
+        when(broadcastService.getBroadcast(WORKSPACE_ID, broadcastId))
+                .thenThrow(new ResourceNotFoundException("Broadcast not found"));
+
+        mockMvc.perform(get("/public/v1/broadcasts/" + broadcastId).principal(API_KEY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
 
     @Test
     void unknownConversationIsAProblem() throws Exception {

@@ -3,6 +3,10 @@ package io.odunlamizo.relayflow.publicapi;
 // Docs: docs/codebase-components.md#publicapicontroller
 
 import io.odunlamizo.relayflow.authentication.ApiKeyAuthentication;
+import io.odunlamizo.relayflow.broadcast.BroadcastService;
+import io.odunlamizo.relayflow.broadcast.dto.BroadcastRecipientResponse;
+import io.odunlamizo.relayflow.broadcast.dto.BroadcastResponse;
+import io.odunlamizo.relayflow.broadcast.dto.CreateBroadcastRequest;
 import io.odunlamizo.relayflow.common.dto.PageResponse;
 import io.odunlamizo.relayflow.contact.ContactService;
 import io.odunlamizo.relayflow.messaging.MessagingService;
@@ -38,9 +42,15 @@ public class PublicApiController {
 
     private final ContactService contactService;
 
-    public PublicApiController(MessagingService messagingService, ContactService contactService) {
+    private final BroadcastService broadcastService;
+
+    public PublicApiController(
+            MessagingService messagingService,
+            ContactService contactService,
+            BroadcastService broadcastService) {
         this.messagingService = messagingService;
         this.contactService = contactService;
+        this.broadcastService = broadcastService;
     }
 
     /** Filter by contactId to find a conversation after a contact.created webhook. */
@@ -104,6 +114,33 @@ public class PublicApiController {
 
         return new ContactTagsResponse(
                 contactId, contactService.updateContactTags(contactId, workspaceId, tags).tags());
+    }
+
+    @PostMapping("/broadcasts")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    BroadcastResponse createBroadcast(
+            @Valid @RequestBody CreateBroadcastRequest request, Authentication authentication) {
+        UUID workspaceId = resolveWorkspace(authentication);
+
+        return broadcastService.createBroadcast(workspaceId, request);
+    }
+
+    @GetMapping("/broadcasts/{broadcastId}")
+    BroadcastResponse getBroadcast(@PathVariable UUID broadcastId, Authentication authentication) {
+        UUID workspaceId = resolveWorkspace(authentication);
+
+        return broadcastService.getBroadcast(workspaceId, broadcastId);
+    }
+
+    @GetMapping("/broadcasts/{broadcastId}/recipients")
+    PageResponse<BroadcastRecipientResponse> listBroadcastRecipients(
+            @PathVariable UUID broadcastId,
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        UUID workspaceId = resolveWorkspace(authentication);
+
+        return broadcastService.listRecipients(workspaceId, broadcastId, page, size);
     }
 
     public record ContactTagsResponse(UUID contactId, Map<String, String> tags) {}
