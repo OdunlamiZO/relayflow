@@ -8,7 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.samstevens.totp.code.DefaultCodeGenerator;
+import io.odunlamizo.relayflow.profile.TwoFactorService;
+import io.odunlamizo.relayflow.security.CredentialEncryptionService;
 import io.odunlamizo.relayflow.support.ApplicationIntegrationTest;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -18,11 +22,15 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 class AuthenticationIT extends ApplicationIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private PasswordEncoder encoder;
+    @Autowired private TwoFactorService twoFactorService;
+    @Autowired private CredentialEncryptionService encryptionService;
 
     @AfterEach
     void clearSecurityContext() {
@@ -56,7 +64,8 @@ class AuthenticationIT extends ApplicationIntegrationTest {
         assertThat(session).isNotNull();
         mvc.perform(get("/auth/me").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("owner@example.com"));
+                .andExpect(jsonPath("$.email").value("owner@example.com"))
+                .andExpect(jsonPath("$.systemOwner").value(true));
         mvc.perform(
                         post("/auth/bootstrap")
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -126,6 +135,49 @@ class AuthenticationIT extends ApplicationIntegrationTest {
         mvc.perform(get("/auth/me").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void twoFactorChallengeAcceptsACorrectCodeAfterAWrongOne() throws Exception {
+        UUID userId = user();
+
+        try {
+            String secret = enableTwoFactor(userId);
+            String token = twoFactorChallenge(userId);
+
+            submitCode(token, "000000").andExpect(status().isBadRequest());
+            submitCode(token, currentCode(secret)).andExpect(status().isOk());
+        } finally {
+            jdbc.update("delete from users where id = ?", userId);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void twoFactorChallengeStopsAcceptingCodesAfterFiveWrongOnes() throws Exception {
+        UUID userId = user();
+
+        try {
+            String secret = enableTwoFactor(userId);
+            String token = twoFactorChallenge(userId);
+
+            for (int attempt = 0; attempt < 5; attempt++) {
+                submitCode(token, "000000")
+                        .andExpect(status().isBadRequest())
+                        .andExpect(
+                                jsonPath("$.message")
+                                        .value("Invalid authenticator code. Please try again."));
+            }
+
+            submitCode(token, currentCode(secret))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(
+                            jsonPath("$.message")
+                                    .value("Too many incorrect codes. Please log in again."));
+        } finally {
+            jdbc.update("delete from users where id = ?", userId);
+        }
     }
 
     @Test
@@ -236,6 +288,40 @@ class AuthenticationIT extends ApplicationIntegrationTest {
                 id + "@example.com",
                 encoder.encode("Old-password-123!"));
         return id;
+    }
+
+    private String enableTwoFactor(UUID userId) {
+        String secret = twoFactorService.generateSecret();
+        jdbc.update(
+                "insert into user_mfa_methods (user_id, type, credential, enabled)"
+                        + " values (?, 'TOTP', ?, true)",
+                userId,
+                encryptionService.encrypt(secret));
+
+        return secret;
+    }
+
+    private String twoFactorChallenge(UUID userId) {
+        String token = UUID.randomUUID().toString();
+        jdbc.update(
+                "insert into two_factor_challenges (user_id, token, expires_at)"
+                        + " values (?, ?, now() + interval '5 minutes')",
+                userId,
+                token);
+
+        return token;
+    }
+
+    private String currentCode(String secret) throws Exception {
+        return new DefaultCodeGenerator().generate(secret, Instant.now().getEpochSecond() / 30);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions submitCode(String token, String otp)
+            throws Exception {
+        return mvc.perform(
+                post("/auth/login/2fa")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"challengeToken\":\"" + token + "\",\"otp\":\"" + otp + "\"}"));
     }
 
     private UUID resetToken(UUID userId, boolean expired) {

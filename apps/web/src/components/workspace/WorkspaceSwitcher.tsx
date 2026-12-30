@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { LoadingButton } from "@/components/common/LoadingButton";
+import { useAuthentication } from "@/hooks/use-authentication";
 import { useCreateWorkspace } from "@/hooks/use-create-workspace";
 import { useWorkspaces } from "@/hooks/use-workspaces";
 
@@ -26,6 +27,7 @@ export function workspaceUrl(pathname: string, workspaceId: string, hash = "") {
 
 export function WorkspaceSwitcher({ workspaceId }: Props) {
   const { data: workspaces = [] } = useWorkspaces();
+  const { user } = useAuthentication();
   const { mutate: createWorkspace, isPending: isCreating } =
     useCreateWorkspace();
   const router = useRouter();
@@ -219,27 +221,29 @@ export function WorkspaceSwitcher({ workspaceId }: Props) {
                 </ul>
               )}
 
-              <div
-                className={
-                  workspaces.length > 0
-                    ? "border-t border-neutral-100 p-1.5"
-                    : "p-1.5"
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(true)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-200"
+              {user?.systemOwner && (
+                <div
+                  className={
+                    workspaces.length > 0
+                      ? "border-t border-neutral-100 p-1.5"
+                      : "p-1.5"
+                  }
                 >
-                  <span
-                    className="material-symbols-rounded shrink-0 text-[15px] leading-none"
-                    aria-hidden="true"
+                  <button
+                    type="button"
+                    onClick={() => setShowCreate(true)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-200"
                   >
-                    add
-                  </span>
-                  New workspace
-                </button>
-              </div>
+                    <span
+                      className="material-symbols-rounded shrink-0 text-[15px] leading-none"
+                      aria-hidden="true"
+                    >
+                      add
+                    </span>
+                    New workspace
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

@@ -40,6 +40,9 @@ public class TwoFactorChallenge {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    @Column(nullable = false)
+    private int attempts;
+
     @PrePersist
     void prePersist() {
         createdAt = Instant.now();

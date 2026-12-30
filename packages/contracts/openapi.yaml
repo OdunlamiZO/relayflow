@@ -325,6 +325,7 @@ paths:
     post:
       operationId: createWorkspace
       summary: Create a new workspace
+      description: System owner only.
       tags: [Workspaces]
       requestBody:
         required: true
@@ -339,6 +340,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceResponse"
+        "403":
+          description: Only the system owner can create workspaces
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /workspaces/{workspaceId}:
     patch:
@@ -467,7 +474,7 @@ paths:
         "400":
           description: A chosen plugin isn't installed
         "403":
-          description: Not a workspace owner
+          description: Not the owner
 
   /workspaces/{workspaceId}/contact-access:
     put:
@@ -613,8 +620,8 @@ paths:
       operationId: updateWorkspaceMember
       summary: Update a workspace member role or permissions
       description: >
-        Owner-only endpoint. Direct promotion to OWNER is rejected; ownership must be
-        transferred through `/workspaces/{workspaceId}/owner`.
+        Owner-only endpoint. Direct promotion to OWNER is rejected; ownership is
+        transferred for the whole instance through `/system-owner`.
       tags: [WorkspaceMembers]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -659,7 +666,7 @@ paths:
         "204":
           description: Workspace member removed
         "409":
-          description: Cannot remove the workspace owner
+          description: Cannot remove the owner
           content:
             application/json:
               schema:
@@ -683,40 +690,40 @@ paths:
         "204":
           description: Reset link sent
 
-  /workspaces/{workspaceId}/owner:
+  /system-owner:
     put:
-      operationId: transferWorkspaceOwnership
-      summary: Transfer workspace ownership to another member
+      operationId: transferSystemOwnership
+      summary: Transfer the instance and all its workspaces to another user
       description: >
-        Owner-only endpoint. The current owner is demoted to MEMBER and the target
-        member becomes OWNER. The target must already be a member of the workspace.
-      tags: [WorkspaceMembers]
+        System owner only. The new owner becomes OWNER of every workspace, including
+        ones they weren't in. The previous owner stays in their workspaces as a MEMBER
+        with every permission.
+      tags: [Workspaces]
       parameters:
-        - $ref: "#/components/parameters/workspaceIdPath"
-        - name: memberId
+        - name: userId
           in: query
           required: true
           schema:
             type: string
             format: uuid
-          description: Workspace member ID that should become the new owner.
+          description: User ID of the new owner.
       responses:
         "204":
           description: Ownership transferred
-        "409":
-          description: Invalid transfer, such as transferring ownership to yourself
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "403":
-          description: Only the current workspace owner can transfer ownership
+          description: Only the system owner can transfer ownership
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Target member not found in the workspace
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Ownership can't be transferred to yourself
           content:
             application/json:
               schema:
@@ -3733,7 +3740,7 @@ components:
 
     AuthenticatedUserResponse:
       type: object
-      required: [authenticated, twoFactorRequired]
+      required: [authenticated, twoFactorRequired, systemOwner]
       properties:
         authenticated:
           type: boolean
@@ -3757,6 +3764,9 @@ components:
           type: string
           nullable: true
           description: Short-lived token passed to `/auth/login/2fa`.
+        systemOwner:
+          type: boolean
+          description: True for the user who owns the instance and all its workspaces.
 
     InstanceStatusResponse:
       type: object

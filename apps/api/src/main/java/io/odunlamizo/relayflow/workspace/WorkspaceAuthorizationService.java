@@ -48,15 +48,7 @@ public class WorkspaceAuthorizationService {
         WorkspaceMember member = resolveMember(workspaceId, authentication);
 
         if (member.getRole() != WorkspaceRole.OWNER) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required");
-        }
-    }
-
-    public void assertOwnerOfAnyWorkspace(Authentication authentication) {
-        UUID userId = securityUtils.resolveUserId(authentication);
-
-        if (!workspaceMemberRepository.existsByUserAndRole(userId, WorkspaceRole.OWNER)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Owner required");
         }
     }
 

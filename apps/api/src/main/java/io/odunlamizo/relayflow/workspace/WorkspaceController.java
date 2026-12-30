@@ -59,8 +59,6 @@ public class WorkspaceController {
     @ResponseStatus(HttpStatus.CREATED)
     WorkspaceResponse createWorkspace(
             @Valid @RequestBody CreateWorkspaceRequest request, Authentication authentication) {
-        authorizationService.assertOwnerOfAnyWorkspace(authentication);
-
         UUID userId = securityUtils.resolveUserId(authentication);
 
         return workspaceService.createWorkspace(request, userId);
@@ -154,14 +152,11 @@ public class WorkspaceController {
         workspaceService.generatePasswordResetForMember(workspaceId, memberId);
     }
 
-    @PutMapping("/workspaces/{workspaceId}/owner")
+    @PutMapping("/system-owner")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void transferOwnership(
-            @PathVariable UUID workspaceId,
-            @RequestParam UUID memberId,
-            Authentication authentication) {
+    void transferSystemOwnership(@RequestParam UUID userId, Authentication authentication) {
         UUID callerId = authorizationService.getUser(authentication);
 
-        workspaceService.transferOwnership(workspaceId, memberId, callerId);
+        workspaceService.transferSystemOwnership(userId, callerId);
     }
 }

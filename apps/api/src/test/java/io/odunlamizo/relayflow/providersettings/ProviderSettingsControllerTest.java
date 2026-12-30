@@ -40,7 +40,7 @@ class ProviderSettingsControllerTest {
     @Test
     void onlyAnOwnerCanChangeTheProviders() throws Exception {
         UUID workspaceId = UUID.randomUUID();
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required"))
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Owner required"))
                 .when(authorizationService)
                 .assertOwner(eq(workspaceId), any());
 

@@ -31,6 +31,7 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceMemberRepository;
 import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +111,11 @@ public class WorkspaceService {
 
     @Transactional
     public WorkspaceResponse createWorkspace(CreateWorkspaceRequest request, UUID ownerId) {
+        if (userRepository.lockSystemOwner(ownerId).isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only the system owner can create workspaces");
+        }
+
         Workspace workspace = new Workspace();
         workspace.setName(request.name());
         workspaceRepository.save(workspace);
@@ -297,7 +303,7 @@ public class WorkspaceService {
 
         if (role == WorkspaceRole.OWNER) {
             throw new IllegalArgumentException(
-                    "Ownership can only be transferred via the transfer-ownership endpoint");
+                    "Ownership can only be transferred for the whole instance");
         }
 
         if (member.getRole() == WorkspaceRole.OWNER && role != null) {
@@ -343,39 +349,38 @@ public class WorkspaceService {
         passwordResetService.issueForUser(member.getUserId());
     }
 
+    /** Moves the instance and every workspace; the previous owner stays as a full member. */
     @Transactional
-    public void transferOwnership(UUID workspaceId, UUID newOwnerMemberId, UUID callerId) {
-        WorkspaceMember currentOwner =
-                workspaceMemberRepository
-                        .findByWorkspaceAndUser(workspaceId, callerId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
-
-        if (currentOwner.getRole() != WorkspaceRole.OWNER) {
+    public void transferSystemOwnership(UUID newOwnerId, UUID callerId) {
+        if (userRepository.removeSystemOwner(callerId) == 0) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the workspace owner can transfer ownership");
+                    HttpStatus.FORBIDDEN, "Only the system owner can transfer ownership");
         }
 
-        WorkspaceMember newOwner =
-                workspaceMemberRepository
-                        .findInWorkspace(workspaceId, newOwnerMemberId)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException("Target member not found"));
-
-        if (newOwner.getId().equals(currentOwner.getId())) {
+        if (newOwnerId.equals(callerId)) {
             throw new IllegalArgumentException("Cannot transfer ownership to yourself");
         }
 
-        currentOwner.setRole(WorkspaceRole.MEMBER);
-        newOwner.setRole(WorkspaceRole.OWNER);
+        if (!userRepository.existsById(newOwnerId)) {
+            throw new ResourceNotFoundException("User not found");
+        }
 
-        workspaceMemberRepository.save(currentOwner);
-        workspaceMemberRepository.save(newOwner);
+        userRepository.makeSystemOwner(newOwnerId);
+
+        List<WorkspaceMember> previousOwnerships = workspaceMemberRepository.findByUser(callerId);
+
+        for (WorkspaceMember membership : previousOwnerships) {
+            membership.setRole(WorkspaceRole.MEMBER);
+            membership.setPermissions(EnumSet.allOf(WorkspacePermission.class));
+        }
+
+        workspaceMemberRepository.saveAll(previousOwnerships);
+        workspaceMemberRepository.makeOwnerOfAllWorkspaces(newOwnerId);
 
         log.info(
-                "Ownership transferred {} {} {}",
-                kv("workspaceId", workspaceId),
-                kv("previousOwnerMemberId", currentOwner.getId()),
-                kv("newOwnerMemberId", newOwner.getId()));
+                "System ownership transferred {} {}",
+                kv("previousOwnerUserId", callerId),
+                kv("newOwnerUserId", newOwnerId));
     }
 
     @Transactional

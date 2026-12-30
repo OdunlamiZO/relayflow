@@ -26,6 +26,8 @@ public class TwoFactorChallengeService {
 
     private static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
 
+    private static final int MAX_ATTEMPTS = 5;
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserMfaMethodRepository mfaMethodRepository;
@@ -60,6 +62,12 @@ public class TwoFactorChallengeService {
         log.info("Two-factor challenge issued {}", kv("userId", user.getId()));
 
         return token;
+    }
+
+    /** Returns false once the challenge has used all its attempts. */
+    @Transactional
+    public boolean recordAttempt(TwoFactorChallenge challenge) {
+        return challengeRepository.recordAttempt(challenge.getId(), MAX_ATTEMPTS) == 1;
     }
 
     private static String generateToken() {

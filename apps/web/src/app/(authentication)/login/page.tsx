@@ -12,7 +12,7 @@ import { BROWSER_API_BASE_URL } from "@/lib/api-base-url";
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   not_invited:
-    "This Google account isn't invited to RelayFlow. Ask your workspace owner for an invite.",
+    "This Google account isn't invited to RelayFlow. Ask the RelayFlow owner for an invite.",
   email_not_verified:
     "Your Google account's email address isn't verified, so it can't be used to sign in.",
   google_failed: "Google sign-in failed. Please try again.",
@@ -249,7 +249,7 @@ function LoginPageContent() {
       </form>
 
       <p className="mt-6 text-center text-sm text-neutral-600">
-        Don&apos;t have an account? Ask your workspace owner for an invite link.
+        Don&apos;t have an account? Ask the RelayFlow owner for an invite link.
       </p>
     </>
   );

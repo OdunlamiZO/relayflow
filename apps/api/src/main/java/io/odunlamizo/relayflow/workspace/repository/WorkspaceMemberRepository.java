@@ -3,7 +3,6 @@ package io.odunlamizo.relayflow.workspace.repository;
 // Docs: docs/codebase-components.md#workspace-repositories
 
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
-import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -30,8 +29,18 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     Optional<WorkspaceMember> findByWorkspaceAndUser(
             @Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
 
-    @Query("select count(m) > 0 from WorkspaceMember m where m.userId = :userId and m.role = :role")
-    boolean existsByUserAndRole(@Param("userId") UUID userId, @Param("role") WorkspaceRole role);
+    /** Adds the user to workspaces they aren't in, restoring removed memberships. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            nativeQuery = true,
+            value =
+                    """
+                    insert into workspace_members (workspace_id, user_id, role)
+                    select w.id, :userId, 'OWNER' from workspaces w where w.deleted_at is null
+                    on conflict (workspace_id, user_id)
+                    do update set role = 'OWNER', deleted_at = null
+                    """)
+    void makeOwnerOfAllWorkspaces(@Param("userId") UUID userId);
 
     @Modifying
     @Query("UPDATE WorkspaceMember m SET m.deletedAt = :now WHERE m.workspaceId = :workspaceId")

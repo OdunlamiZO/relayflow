@@ -39,6 +39,10 @@ public class User {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    /** Owns the instance and every workspace on it; exactly one user has this set. */
+    @Column(name = "system_owner", nullable = false)
+    private boolean systemOwner;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

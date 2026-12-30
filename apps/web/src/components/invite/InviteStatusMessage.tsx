@@ -44,8 +44,8 @@ export function InviteStatusMessage({ status }: Props) {
       </h1>
       <p className="mt-2 text-sm text-neutral-500">
         {status === "EXPIRED"
-          ? "This invite link has expired. Ask the workspace owner to send a new one."
-          : "This invite has been revoked by the workspace owner."}
+          ? "This invite link has expired. Ask the RelayFlow owner to send a new one."
+          : "This invite has been revoked by the RelayFlow owner."}
       </p>
     </div>
   );
