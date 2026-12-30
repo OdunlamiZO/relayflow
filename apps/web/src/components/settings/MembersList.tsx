@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { IconButton } from "@/components/common/IconButton";
 import { LoadingButton } from "@/components/common/LoadingButton";
+import { Select } from "@/components/common/Select";
 import { Spinner } from "@/components/common/Spinner";
 import { useCreateInvite } from "@/hooks/use-create-invite";
 import { useGenerateMemberPasswordReset } from "@/hooks/use-generate-member-password-reset";
@@ -19,7 +20,9 @@ import {
   type WorkspaceInvite,
   type WorkspaceMember,
   type WorkspacePermission,
+  type WorkspaceRole,
 } from "@/lib/messaging-api";
+import { isAdmin } from "@/lib/workspace-role";
 
 type Props = {
   workspaceId: string;
@@ -116,6 +119,17 @@ function applyPermissionToggle(
   return next;
 }
 
+const ROLE_LABELS: Record<WorkspaceRole, string> = {
+  OWNER: "Owner",
+  ADMIN: "Admin",
+  MEMBER: "Member",
+};
+
+const ASSIGNABLE_ROLES = (["ADMIN", "MEMBER"] as const).map((role) => ({
+  value: role,
+  label: ROLE_LABELS[role],
+}));
+
 const ALL_PERMISSION_LABELS: Record<WorkspacePermission, string> = {
   INBOX: "Inbox",
   CONTACTS_DELETE: "Delete contacts",
@@ -148,13 +162,14 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
     isError: membersError,
   } = useWorkspaceMembers(workspaceId);
 
-  const currentUserIsOwner =
-    members?.find((member) => member.userId === currentUserId)?.role ===
-    "OWNER";
+  const currentMember = members?.find(
+    (member) => member.userId === currentUserId
+  );
+  const canManageMembers = isAdmin(currentMember);
 
   const { data: invites, isLoading: invitesLoading } = useWorkspaceInvites(
     workspaceId,
-    currentUserIsOwner
+    canManageMembers
   );
 
   const [email, setEmail] = useState("");
@@ -200,13 +215,13 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
       <div className="mb-8">
         <h1 className="text-xl font-bold text-primary">Members</h1>
         <p className="mt-1.5 text-sm text-neutral-500">
-          {currentUserIsOwner
+          {canManageMembers
             ? "Invite team members and control what each person can do in this workspace."
             : "View everyone who has access to this workspace."}
         </p>
       </div>
 
-      {currentUserIsOwner && (
+      {canManageMembers && (
         <section className="mb-8">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">
             Invite member
@@ -262,7 +277,7 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
         </section>
       )}
 
-      {currentUserIsOwner &&
+      {canManageMembers &&
         (invitesLoading || (invites && invites.length > 0)) && (
           <section className="mb-8">
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">
@@ -310,12 +325,8 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
                 member={member}
                 workspaceId={workspaceId}
                 isCurrentUser={member.userId === currentUserId}
-                ownerCount={
-                  members.filter(
-                    (workspaceMember) => workspaceMember.role === "OWNER"
-                  ).length
-                }
-                viewerIsOwner={currentUserIsOwner}
+                viewerIsAdmin={canManageMembers}
+                viewerIsOwner={currentMember?.role === "OWNER"}
               />
             ))}
           </ul>
@@ -387,19 +398,20 @@ function MemberRow({
   member,
   workspaceId,
   isCurrentUser,
-  ownerCount,
+  viewerIsAdmin,
   viewerIsOwner,
 }: {
   member: WorkspaceMember;
   workspaceId: string;
   isCurrentUser: boolean;
-  ownerCount: number;
+  viewerIsAdmin: boolean;
   viewerIsOwner: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [pendingPermissions, setPendingPermissions] = useState<
     Set<WorkspacePermission>
   >(new Set(member.permissions));
+  const [pendingRole, setPendingRole] = useState(member.role);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const { mutate: updateMember, isPending: isSaving } =
@@ -409,8 +421,10 @@ function MemberRow({
   const { mutate: generatePasswordReset, isPending: isGeneratingReset } =
     useGenerateMemberPasswordReset(workspaceId);
 
-  const isLastOwner = member.role === "OWNER" && ownerCount <= 1;
   const isOwner = member.role === "OWNER";
+  // Only the owner can change or remove admins.
+  const canEdit =
+    !isOwner && (viewerIsOwner || (viewerIsAdmin && member.role === "MEMBER"));
 
   function togglePermission(permission: WorkspacePermission) {
     setPendingPermissions((previous) =>
@@ -422,7 +436,10 @@ function MemberRow({
     updateMember(
       {
         memberId: member.id,
-        request: { permissions: Array.from(pendingPermissions) },
+        request: {
+          role: pendingRole,
+          permissions: Array.from(pendingPermissions),
+        },
       },
       { onSuccess: () => setExpanded(false) }
     );
@@ -430,6 +447,7 @@ function MemberRow({
 
   function handleCancel() {
     setPendingPermissions(new Set(member.permissions));
+    setPendingRole(member.role);
     setExpanded(false);
   }
 
@@ -468,26 +486,29 @@ function MemberRow({
 
           <span
             className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              isOwner
+              isAdmin(member)
                 ? "bg-purple-bg text-purple-text"
                 : "bg-neutral-100 text-neutral-500"
             }`}
           >
-            {isOwner ? "Owner" : "Member"}
+            {ROLE_LABELS[member.role]}
           </span>
 
-          {viewerIsOwner && !isOwner && (
+          {canEdit && (
             <IconButton
               icon={expanded ? "expand_less" : "tune"}
-              label="Edit permissions"
+              label={
+                viewerIsOwner ? "Edit role and permissions" : "Edit permissions"
+              }
               onClick={() => {
                 setPendingPermissions(new Set(member.permissions));
+                setPendingRole(member.role);
                 setExpanded((previous) => !previous);
               }}
             />
           )}
 
-          {viewerIsOwner && !isOwner && (
+          {viewerIsAdmin && !isOwner && (
             <IconButton
               icon="password"
               label="Send password reset link"
@@ -496,7 +517,7 @@ function MemberRow({
             />
           )}
 
-          {viewerIsOwner && !isLastOwner && (
+          {canEdit && (
             <IconButton
               icon="person_remove"
               label="Remove member"
@@ -506,8 +527,8 @@ function MemberRow({
           )}
         </div>
 
-        {viewerIsOwner &&
-          !isOwner &&
+        {viewerIsAdmin &&
+          member.role === "MEMBER" &&
           !expanded &&
           member.permissions.length > 0 && (
             <div className="flex flex-wrap gap-1.5 border-t border-neutral-100 px-4 py-2.5">
@@ -522,18 +543,37 @@ function MemberRow({
             </div>
           )}
 
-        {viewerIsOwner && !isOwner && expanded && (
+        {canEdit && expanded && (
           <div className="border-t border-neutral-100 px-4 pb-4 pt-3">
-            <p className="mb-2.5 text-xs font-medium text-neutral-600">
-              Edit permissions
-            </p>
+            {viewerIsOwner && (
+              <div className="mb-4">
+                <p className="mb-2 text-xs font-medium text-neutral-600">
+                  Role
+                </p>
+                <Select
+                  value={pendingRole}
+                  onChange={(role) => setPendingRole(role as WorkspaceRole)}
+                  options={ASSIGNABLE_ROLES}
+                />
+              </div>
+            )}
 
-            <div className="mb-4">
-              <PermissionEditor
-                checked={pendingPermissions}
-                onChange={togglePermission}
-              />
-            </div>
+            {pendingRole === "ADMIN" ? (
+              <p className="mb-4 text-sm text-neutral-500">
+                Admins can do everything in this workspace except add or remove
+                other admins.
+              </p>
+            ) : (
+              <div className="mb-4">
+                <p className="mb-2 text-xs font-medium text-neutral-600">
+                  Permissions
+                </p>
+                <PermissionEditor
+                  checked={pendingPermissions}
+                  onChange={togglePermission}
+                />
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <LoadingButton

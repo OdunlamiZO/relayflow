@@ -5,7 +5,6 @@ package io.odunlamizo.relayflow.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.odunlamizo.relayflow.support.ApplicationIntegrationTest;
-import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -45,19 +44,7 @@ class SystemOwnerMigrationIT extends ApplicationIntegrationTest {
         assertThat(systemOwner()).isEqualTo(firstOwner);
         assertThat(role(first, firstOwner)).isEqualTo("OWNER");
         assertThat(role(second, firstOwner)).isEqualTo("OWNER");
-        assertThat(role(second, laterOwner)).isEqualTo("MEMBER");
-        assertThat(
-                        jdbc.queryForObject(
-                                "select count(*) from "
-                                        + SCHEMA
-                                        + ".workspace_member_permissions p join "
-                                        + SCHEMA
-                                        + ".workspace_members m on m.id = p.workspace_member_id"
-                                        + " where m.workspace_id = ? and m.user_id = ?",
-                                Integer.class,
-                                second,
-                                laterOwner))
-                .isEqualTo(WorkspacePermission.values().length);
+        assertThat(role(second, laterOwner)).isEqualTo("ADMIN");
     }
 
     @Test

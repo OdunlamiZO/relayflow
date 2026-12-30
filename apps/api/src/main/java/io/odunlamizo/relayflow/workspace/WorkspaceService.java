@@ -31,7 +31,6 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceMemberRepository;
 import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -295,7 +294,8 @@ public class WorkspaceService {
             UUID workspaceId,
             UUID memberId,
             WorkspaceRole role,
-            Set<WorkspacePermission> permissions) {
+            Set<WorkspacePermission> permissions,
+            UUID callerId) {
         WorkspaceMember member =
                 workspaceMemberRepository
                         .findInWorkspace(workspaceId, memberId)
@@ -306,8 +306,12 @@ public class WorkspaceService {
                     "Ownership can only be transferred for the whole instance");
         }
 
-        if (member.getRole() == WorkspaceRole.OWNER && role != null) {
-            throw new IllegalArgumentException("Cannot demote the owner of the workspace");
+        if (member.getRole() == WorkspaceRole.OWNER) {
+            throw new IllegalArgumentException("Cannot change the owner's role or permissions");
+        }
+
+        if (member.getRole() == WorkspaceRole.ADMIN || role == WorkspaceRole.ADMIN) {
+            assertCallerIsOwner(workspaceId, callerId);
         }
 
         WorkspacePermission.validateDependencies(permissions);
@@ -325,7 +329,7 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public void removeWorkspaceMember(UUID workspaceId, UUID memberId) {
+    public void removeWorkspaceMember(UUID workspaceId, UUID memberId, UUID callerId) {
         WorkspaceMember member =
                 workspaceMemberRepository
                         .findInWorkspace(workspaceId, memberId)
@@ -333,6 +337,10 @@ public class WorkspaceService {
 
         if (member.getRole() == WorkspaceRole.OWNER) {
             throw new IllegalArgumentException("Cannot remove the owner of the workspace");
+        }
+
+        if (member.getRole() == WorkspaceRole.ADMIN) {
+            assertCallerIsOwner(workspaceId, callerId);
         }
 
         workspaceMemberRepository.delete(member);
@@ -346,10 +354,14 @@ public class WorkspaceService {
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
+        if (member.getRole() == WorkspaceRole.OWNER) {
+            throw new IllegalArgumentException("Cannot reset the owner's password");
+        }
+
         passwordResetService.issueForUser(member.getUserId());
     }
 
-    /** Moves the instance and every workspace; the previous owner stays as a full member. */
+    /** Moves the instance and every workspace; the previous owner stays as an admin. */
     @Transactional
     public void transferSystemOwnership(UUID newOwnerId, UUID callerId) {
         if (userRepository.removeSystemOwner(callerId) == 0) {
@@ -370,8 +382,7 @@ public class WorkspaceService {
         List<WorkspaceMember> previousOwnerships = workspaceMemberRepository.findByUser(callerId);
 
         for (WorkspaceMember membership : previousOwnerships) {
-            membership.setRole(WorkspaceRole.MEMBER);
-            membership.setPermissions(EnumSet.allOf(WorkspacePermission.class));
+            membership.setRole(WorkspaceRole.ADMIN);
         }
 
         workspaceMemberRepository.saveAll(previousOwnerships);
@@ -404,6 +415,19 @@ public class WorkspaceService {
         return workspaceRepository
                 .findById(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
+    }
+
+    private void assertCallerIsOwner(UUID workspaceId, UUID callerId) {
+        boolean isOwner =
+                workspaceMemberRepository
+                        .findByWorkspaceAndUser(workspaceId, callerId)
+                        .filter(caller -> caller.getRole() == WorkspaceRole.OWNER)
+                        .isPresent();
+
+        if (!isOwner) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only the owner can add, change or remove admins");
+        }
     }
 
     private WorkspaceMemberResponse toMemberResponse(WorkspaceMember member, User user) {

@@ -8,7 +8,7 @@ export function NoWorkspaceMessage() {
         </h1>
 
         <p className="mt-2 text-sm text-neutral-600">
-          Ask the RelayFlow owner to invite you to one.
+          Ask a workspace admin for an invite.
         </p>
       </div>
     </div>

@@ -8,7 +8,7 @@ A plugin is a JAR that adds a provider to RelayFlow:
 | `TranscriptionProvider` | Turns voice messages into text | The workspace's, then Redis `platform:transcription:provider` |
 | `StorageProvider` | Saves and loads voice message recordings | The workspace's, then Redis `platform:storage:provider` |
 
-The owner chooses each workspace's plugins and models in **Settings → Providers**. Nothing is
+Workspace admins choose a workspace's plugins and models in **Settings → Providers**. Nothing is
 chosen for them: an installed plugin isn't used until someone picks it.
 
 The official plugins in [`plugins/`](../plugins) are complete examples: Anthropic and

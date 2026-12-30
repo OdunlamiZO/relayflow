@@ -292,7 +292,7 @@ export type WorkspacePermission =
   | "API_KEYS_WRITE"
   | "WEBHOOKS_WRITE"
   | "SECRETS_WRITE";
-export type WorkspaceRole = "OWNER" | "MEMBER";
+export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 export type InviteStatus = "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
 
 export type WorkspaceMember = {

@@ -16,21 +16,9 @@ where id = (
 
 create unique index users_system_owner_key on users (system_owner) where system_owner;
 
--- Other owners stay on as members with every permission.
-insert into workspace_member_permissions (workspace_member_id, permission)
-select m.id, p.permission
-from workspace_members m
-join users u on u.id = m.user_id and not u.system_owner
-cross join (values
-    ('INBOX'), ('CONTACTS_DELETE'), ('CONTACT_FIELDS_WRITE'), ('WORKFLOWS_WRITE'),
-    ('WORKFLOWS_DELETE'), ('CHANNELS_WRITE'), ('CHANNELS_DELETE'), ('AI_AGENT_WRITE'),
-    ('API_KEYS_WRITE'), ('WEBHOOKS_WRITE'), ('SECRETS_WRITE')
-) as p(permission)
-where m.role = 'OWNER' and m.deleted_at is null
-on conflict do nothing;
-
+-- Other owners become admins of their workspaces.
 update workspace_members m
-set role = 'MEMBER'
+set role = 'ADMIN'
 from users u
 where u.id = m.user_id and not u.system_owner and m.role = 'OWNER';
 

@@ -69,7 +69,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody UpdateWorkspaceRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertAdmin(workspaceId, authentication);
 
         return workspaceService.updateWorkspace(workspaceId, request.name());
     }
@@ -112,7 +112,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody InviteMemberRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertAdmin(workspaceId, authentication);
 
         return workspaceService.inviteWorkspaceMember(
                 workspaceId, request.email(), request.permissions());
@@ -124,10 +124,12 @@ public class WorkspaceController {
             @PathVariable UUID memberId,
             @Valid @RequestBody UpdateMemberRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertAdmin(workspaceId, authentication);
+
+        UUID callerId = authorizationService.getUser(authentication);
 
         return workspaceService.updateWorkspaceMember(
-                workspaceId, memberId, request.role(), request.permissions());
+                workspaceId, memberId, request.role(), request.permissions(), callerId);
     }
 
     @DeleteMapping("/workspaces/{workspaceId}/members/{memberId}")
@@ -136,9 +138,11 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID memberId,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertAdmin(workspaceId, authentication);
 
-        workspaceService.removeWorkspaceMember(workspaceId, memberId);
+        UUID callerId = authorizationService.getUser(authentication);
+
+        workspaceService.removeWorkspaceMember(workspaceId, memberId, callerId);
     }
 
     @PostMapping("/workspaces/{workspaceId}/members/{memberId}/reset-password")
@@ -147,7 +151,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID memberId,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertAdmin(workspaceId, authentication);
 
         workspaceService.generatePasswordResetForMember(workspaceId, memberId);
     }

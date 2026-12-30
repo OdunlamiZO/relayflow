@@ -7,6 +7,7 @@ import { DesktopOnly } from "@/components/common/DesktopOnly";
 import { WorkspaceNav } from "@/components/workspace/WorkspaceNav";
 import { useAuthentication } from "@/hooks/use-authentication";
 import { useCurrentMember } from "@/hooks/use-current-member";
+import { isAdmin } from "@/lib/workspace-role";
 
 import { AiAgentPanel } from "./AiAgentPanel";
 import { ChannelsList } from "./ChannelsList";
@@ -25,42 +26,40 @@ export function SettingsShell({ workspaceId }: Props) {
   const { user } = useAuthentication();
   const currentMember = useCurrentMember(workspaceId, user?.userId);
 
-  // Defaults to showing channels while currentMember loads so owners don't see them flash in.
+  // Defaults to showing channels while currentMember loads so admins don't see them flash in.
   const canSeeChannels =
     !currentMember ||
-    currentMember.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember.permissions.includes("CHANNELS_WRITE") ||
     currentMember.permissions.includes("CHANNELS_DELETE");
 
   const canManageAiAgent =
-    currentMember?.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember?.permissions.includes("AI_AGENT_WRITE") === true;
 
   const canManageApiKeys =
-    currentMember?.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember?.permissions.includes("API_KEYS_WRITE") === true;
 
   const canManageWebhook =
-    currentMember?.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember?.permissions.includes("WEBHOOKS_WRITE") === true;
 
   const canManageSecrets =
-    currentMember?.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember?.permissions.includes("SECRETS_WRITE") === true;
 
   const canManageHooks =
-    currentMember?.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember?.permissions.includes("WORKFLOWS_WRITE") === true;
 
   const canSeeIntegrations =
     canManageApiKeys || canManageWebhook || canManageSecrets;
 
-  const isOwner = currentMember?.role === "OWNER";
-
-  const canRenameWorkspace = isOwner;
+  const canManageWorkspace = isAdmin(currentMember);
 
   const navItems = [
-    ...(canRenameWorkspace
+    ...(canManageWorkspace
       ? [{ href: "#general", icon: "settings", label: "General" }]
       : []),
     ...(canSeeChannels
@@ -83,7 +82,7 @@ export function SettingsShell({ workspaceId }: Props) {
     ...(canManageHooks
       ? [{ href: "#hooks", icon: "rule", label: "Hooks" }]
       : []),
-    ...(isOwner
+    ...(canManageWorkspace
       ? [{ href: "#providers", icon: "extension", label: "Providers" }]
       : []),
   ];
@@ -172,7 +171,7 @@ export function SettingsShell({ workspaceId }: Props) {
           </aside>
 
           <main ref={mainRef} className="flex-1 overflow-y-auto pb-14 md:pb-0">
-            {canRenameWorkspace && (
+            {canManageWorkspace && (
               <div id="general" className={sectionClass("#general")}>
                 <GeneralPanel workspaceId={workspaceId} />
               </div>
@@ -238,7 +237,7 @@ export function SettingsShell({ workspaceId }: Props) {
               </div>
             )}
 
-            {isOwner && (
+            {canManageWorkspace && (
               <div id="providers" className={sectionClass("#providers")}>
                 <ProvidersPanel workspaceId={workspaceId} />
               </div>

@@ -223,7 +223,7 @@ openssl rand -base64 32   # → RELAYFLOW_ENCRYPTION_KEY`}</code>
             </li>
             <li>
               Choose the LLM provider and model for each workspace in{" "}
-              <strong>Settings → Providers</strong> (owner only). To set a
+              <strong>Settings → Providers</strong> (workspace admins). To set a
               default for every workspace instead, use Redis — changes take
               effect without a restart:
               <pre className="mt-2 overflow-auto rounded-lg bg-neutral-100 p-4 text-xs leading-5 text-neutral-700">

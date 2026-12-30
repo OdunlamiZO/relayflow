@@ -11,6 +11,7 @@ import { useAuthentication } from "@/hooks/use-authentication";
 import { useCreateWorkflow } from "@/hooks/use-create-workflow";
 import { useCurrentMember } from "@/hooks/use-current-member";
 import { errorMessage } from "@/lib/error-message";
+import { isAdmin } from "@/lib/workspace-role";
 
 import { WorkflowsList } from "./WorkflowsList";
 
@@ -28,7 +29,7 @@ export function WorkflowsShell({ workspaceId }: Props) {
   // Defaults to allowing creation while currentMember loads so owners don't see the button flash in.
   const canCreateWorkflow =
     !currentMember ||
-    currentMember.role === "OWNER" ||
+    isAdmin(currentMember) ||
     currentMember.permissions.includes("WORKFLOWS_WRITE");
 
   const [showCreate, setShowCreate] = useState(false);

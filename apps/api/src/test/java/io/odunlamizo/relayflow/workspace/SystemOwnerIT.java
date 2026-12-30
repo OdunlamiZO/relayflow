@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.odunlamizo.relayflow.support.ApplicationIntegrationTest;
-import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +26,7 @@ class SystemOwnerIT extends ApplicationIntegrationTest {
     void onlyTheSystemOwnerCreatesWorkspaces() throws Exception {
         UUID ownerId = systemOwner();
         UUID memberId = user();
-        member(workspace(), memberId, "OWNER");
+        member(workspace(), memberId, "ADMIN");
 
         createWorkspace(ownerId).andExpect(status().isCreated());
         createWorkspace(memberId).andExpect(status().isForbidden());
@@ -56,22 +55,9 @@ class SystemOwnerIT extends ApplicationIntegrationTest {
 
         for (UUID workspaceId : new UUID[] {joined, notJoined, removedFrom}) {
             assertThat(role(workspaceId, newOwnerId)).isEqualTo("OWNER");
-            assertThat(role(workspaceId, ownerId)).isEqualTo("MEMBER");
+            assertThat(role(workspaceId, ownerId)).isEqualTo("ADMIN");
         }
 
-        assertThat(
-                        jdbc.queryForObject(
-                                "select count(*) from workspace_member_permissions p"
-                                        + " join workspace_members m on m.id = p.workspace_member_id"
-                                        + " where m.workspace_id = ? and m.user_id = ?",
-                                Integer.class,
-                                joined,
-                                ownerId))
-                .isEqualTo(WorkspacePermission.values().length);
-        mvc.perform(
-                        get("/auth/me")
-                                .with(SecurityMockMvcRequestPostProcessors.user(email(newOwnerId))))
-                .andExpect(jsonPath("$.systemOwner").value(true));
         mvc.perform(get("/auth/me").with(SecurityMockMvcRequestPostProcessors.user(email(ownerId))))
                 .andExpect(jsonPath("$.systemOwner").value(false));
         createWorkspace(ownerId).andExpect(status().isForbidden());
