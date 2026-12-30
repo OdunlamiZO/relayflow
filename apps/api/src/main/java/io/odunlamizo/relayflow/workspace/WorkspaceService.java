@@ -276,12 +276,8 @@ public class WorkspaceService {
 
         WorkspacePermission.validateDependencies(permissions);
 
-        WorkspaceMember member = new WorkspaceMember();
-        member.setWorkspaceId(workspaceId);
-        member.setUserId(user.getId());
-        member.setRole(WorkspaceRole.MEMBER);
-        member.setPermissions(permissions);
-        workspaceMemberRepository.save(member);
+        WorkspaceMember member =
+                workspaceMemberRepository.addMember(workspaceId, user.getId(), permissions);
 
         log.info(
                 "Member invited {} {}", kv("workspaceId", workspaceId), kv("userId", user.getId()));

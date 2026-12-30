@@ -11,9 +11,7 @@ import io.odunlamizo.relayflow.email.EmailService;
 import io.odunlamizo.relayflow.workspace.domain.Workspace;
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceInvite;
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceInvite.InviteStatus;
-import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
 import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
-import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import io.odunlamizo.relayflow.workspace.dto.CreateInviteRequest;
 import io.odunlamizo.relayflow.workspace.dto.InvitePreviewResponse;
 import io.odunlamizo.relayflow.workspace.dto.WorkspaceInviteResponse;
@@ -23,7 +21,6 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -226,12 +223,7 @@ public class WorkspaceInviteService {
         }
 
         if (memberRepository.findByWorkspaceAndUser(invite.getWorkspaceId(), userId).isEmpty()) {
-            WorkspaceMember member = new WorkspaceMember();
-            member.setWorkspaceId(invite.getWorkspaceId());
-            member.setUserId(userId);
-            member.setRole(WorkspaceRole.MEMBER);
-            member.setPermissions(Set.copyOf(invite.getPermissions()));
-            memberRepository.save(member);
+            memberRepository.addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
         }
 
         invite.setAcceptedAt(Instant.now());

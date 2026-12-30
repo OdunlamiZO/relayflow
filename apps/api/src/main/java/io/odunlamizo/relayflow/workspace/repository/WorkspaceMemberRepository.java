@@ -3,9 +3,13 @@ package io.odunlamizo.relayflow.workspace.repository;
 // Docs: docs/codebase-components.md#workspace-repositories
 
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
+import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
+import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,6 +32,32 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
             "select m from WorkspaceMember m where m.workspaceId = :workspaceId and m.userId = :userId")
     Optional<WorkspaceMember> findByWorkspaceAndUser(
             @Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            nativeQuery = true,
+            value =
+                    """
+                    update workspace_members set deleted_at = null, joined_at = now()
+                    where workspace_id = :workspaceId and user_id = :userId
+                      and deleted_at is not null
+                    """)
+    void restoreRemoved(@Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
+
+    /** Reuses a removed membership's row, since each user has only one per workspace. */
+    default WorkspaceMember addMember(
+            UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
+        restoreRemoved(workspaceId, userId);
+
+        WorkspaceMember member =
+                findByWorkspaceAndUser(workspaceId, userId).orElseGet(WorkspaceMember::new);
+        member.setWorkspaceId(workspaceId);
+        member.setUserId(userId);
+        member.setRole(WorkspaceRole.MEMBER);
+        member.setPermissions(new LinkedHashSet<>(permissions));
+
+        return save(member);
+    }
 
     /** Adds the user to workspaces they aren't in, restoring removed memberships. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

@@ -91,6 +91,55 @@ class WorkspaceAdminIT extends ApplicationIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void aRemovedMemberCanAcceptANewInvite() throws Exception {
+        perform(owner, delete(memberPath(admin))).andExpect(status().isNoContent());
+        UUID token = UUID.randomUUID();
+        UUID inviteId = UUID.randomUUID();
+        jdbc.update(
+                "insert into workspace_invites"
+                        + " (id, workspace_id, invited_by, email, token, expires_at)"
+                        + " values (?, ?, ?, ?, ?, now() + interval '1 day')",
+                inviteId,
+                workspaceId,
+                owner.userId(),
+                admin.userId() + "@example.com",
+                token);
+        jdbc.update(
+                "insert into workspace_invite_permissions (workspace_invite_id, permission)"
+                        + " values (?, 'INBOX')",
+                inviteId);
+
+        perform(admin, post("/invites/" + token + "/accept")).andExpect(status().isCreated());
+
+        assertRejoinedAsMember();
+    }
+
+    @Test
+    void aRemovedMemberCanBeAddedAgain() throws Exception {
+        perform(owner, delete(memberPath(admin))).andExpect(status().isNoContent());
+
+        perform(
+                        owner,
+                        post(path("/members"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\""
+                                                + admin.userId()
+                                                + "@example.com\",\"permissions\":[\"INBOX\"]}"))
+                .andExpect(status().isCreated());
+
+        assertRejoinedAsMember();
+    }
+
+    private void assertRejoinedAsMember() throws Exception {
+        String rejoined = "$[?(@.userId == '" + admin.userId() + "')]";
+
+        perform(owner, get(path("/members")))
+                .andExpect(jsonPath(rejoined + ".role").value("MEMBER"))
+                .andExpect(jsonPath(rejoined + ".permissions[*]").value("INBOX"));
+    }
+
     private ResultActions update(Member caller, Member target, String body) throws Exception {
         return perform(
                 caller,
