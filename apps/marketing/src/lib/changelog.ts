@@ -25,6 +25,30 @@ export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
 // Newest release first; each version must match a git tag and the date that tag was cut.
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: "1.11.0",
+    date: "2026-12-31",
+    changes: {
+      added: [
+        "Workspace managers. A workspace can have any number of managers, who can do everything in it except add, change or remove managers. The administrator sets roles in Settings → Members.",
+        "PUT /administrator?userId={userId} transfers the administrator role and every workspace to another user. The previous administrator becomes a manager.",
+      ],
+      changed: [
+        "Breaking: each instance has one administrator, who runs every workspace and is the only one who can create workspaces. When you upgrade, the owner of the oldest workspace becomes the administrator, and other owners become managers of their workspaces.",
+        "Breaking: workspace member roles in the API are ADMINISTRATOR, MANAGER and MEMBER. OWNER is no longer used.",
+        "A two-factor login accepts five codes, then asks the user to log in again.",
+      ],
+      fixed: [
+        "Someone removed from a workspace can join it again with a new invite.",
+        "Rate limits apply to URLs with percent-encoded characters.",
+        "Filtering conversations by channel account without a contact returns only that channel's conversations.",
+      ],
+      removed: [
+        "Breaking: PUT /workspaces/{workspaceId}/owner. Use PUT /administrator instead.",
+        "Breaking: POST /workspaces/{workspaceId}/members. People join a workspace by accepting an invite.",
+      ],
+    },
+  },
+  {
     version: "1.10.0",
     date: "2026-12-17",
     changes: {
