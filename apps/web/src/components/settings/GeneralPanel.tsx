@@ -18,7 +18,7 @@ import {
   RESERVED_CONTACT_FIELD_KEYS,
   isReservedContactFieldKey,
 } from "@/lib/messaging-api";
-import { isAdmin } from "@/lib/workspace-role";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 import { ContactAccessSection } from "./ContactAccessSection";
 import { ContactTagsSection } from "./ContactTagsSection";
@@ -32,7 +32,7 @@ export function GeneralPanel({ workspaceId }: Props) {
   const { user } = useAuthentication();
   const currentMember = useCurrentMember(workspaceId, user?.userId);
   const canEditContactFields =
-    isAdmin(currentMember) ||
+    canManageWorkspace(currentMember) ||
     currentMember?.permissions.includes("CONTACT_FIELDS_WRITE") === true;
   const updateWorkspace = useUpdateWorkspace(workspaceId);
   const updateContactFieldDefinitions =
@@ -292,7 +292,7 @@ export function GeneralPanel({ workspaceId }: Props) {
         canEdit={canEditContactFields}
       />
 
-      {isAdmin(currentMember) && (
+      {canManageWorkspace(currentMember) && (
         <ContactAccessSection workspaceId={workspaceId} />
       )}
     </div>

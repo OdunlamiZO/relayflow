@@ -98,7 +98,7 @@ class WorkspaceControllerTest {
                 .thenThrow(
                         new ResponseStatusException(
                                 HttpStatus.FORBIDDEN,
-                                "Only the system owner can create workspaces"));
+                                "Only the administrator can create workspaces"));
 
         mockMvc.perform(
                         post("/workspaces")

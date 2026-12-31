@@ -18,70 +18,74 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-class SystemOwnerIT extends ApplicationIntegrationTest {
+class AdministratorIT extends ApplicationIntegrationTest {
 
     @Autowired private MockMvc mvc;
 
     @Test
-    void onlyTheSystemOwnerCreatesWorkspaces() throws Exception {
-        UUID ownerId = systemOwner();
+    void onlyTheAdministratorCreatesWorkspaces() throws Exception {
+        UUID administratorId = administrator();
         UUID memberId = user();
-        member(workspace(), memberId, "ADMIN");
+        member(workspace(), memberId, "MANAGER");
 
-        createWorkspace(ownerId).andExpect(status().isCreated());
+        createWorkspace(administratorId).andExpect(status().isCreated());
         createWorkspace(memberId).andExpect(status().isForbidden());
     }
 
     @Test
     void transferMovesEveryWorkspace() throws Exception {
-        UUID ownerId = systemOwner();
-        UUID newOwnerId = user();
+        UUID administratorId = administrator();
+        UUID newAdministratorId = user();
         UUID joined = workspace();
         UUID notJoined = workspace();
         UUID removedFrom = workspace();
-        member(joined, ownerId, "OWNER");
-        member(notJoined, ownerId, "OWNER");
-        member(removedFrom, ownerId, "OWNER");
-        member(joined, newOwnerId, "MEMBER");
-        member(removedFrom, newOwnerId, "MEMBER");
+        member(joined, administratorId, "ADMINISTRATOR");
+        member(notJoined, administratorId, "ADMINISTRATOR");
+        member(removedFrom, administratorId, "ADMINISTRATOR");
+        member(joined, newAdministratorId, "MEMBER");
+        member(removedFrom, newAdministratorId, "MEMBER");
         jdbc.update(
                 "update workspace_members set deleted_at = now()"
                         + " where workspace_id = ? and user_id = ?",
                 removedFrom,
-                newOwnerId);
+                newAdministratorId);
 
-        transfer(ownerId, newOwnerId).andExpect(status().isNoContent());
+        transfer(administratorId, newAdministratorId).andExpect(status().isNoContent());
         flushAndClear();
 
         for (UUID workspaceId : new UUID[] {joined, notJoined, removedFrom}) {
-            assertThat(role(workspaceId, newOwnerId)).isEqualTo("OWNER");
-            assertThat(role(workspaceId, ownerId)).isEqualTo("ADMIN");
+            assertThat(role(workspaceId, newAdministratorId)).isEqualTo("ADMINISTRATOR");
+            assertThat(role(workspaceId, administratorId)).isEqualTo("MANAGER");
         }
 
-        mvc.perform(get("/auth/me").with(SecurityMockMvcRequestPostProcessors.user(email(ownerId))))
-                .andExpect(jsonPath("$.systemOwner").value(false));
-        createWorkspace(ownerId).andExpect(status().isForbidden());
-        createWorkspace(newOwnerId).andExpect(status().isCreated());
+        mvc.perform(
+                        get("/auth/me")
+                                .with(
+                                        SecurityMockMvcRequestPostProcessors.user(
+                                                email(administratorId))))
+                .andExpect(jsonPath("$.administrator").value(false));
+        createWorkspace(administratorId).andExpect(status().isForbidden());
+        createWorkspace(newAdministratorId).andExpect(status().isCreated());
     }
 
     @Test
-    void onlyTheSystemOwnerTransfersOwnership() throws Exception {
-        systemOwner();
+    void onlyTheAdministratorTransfersTheRole() throws Exception {
+        administrator();
         UUID memberId = user();
 
         transfer(memberId, memberId).andExpect(status().isForbidden());
     }
 
     @Test
-    void ownershipCannotBeTransferredToAnUnknownUser() throws Exception {
-        transfer(systemOwner(), UUID.randomUUID()).andExpect(status().isNotFound());
+    void roleCannotBeTransferredToAnUnknownUser() throws Exception {
+        transfer(administrator(), UUID.randomUUID()).andExpect(status().isNotFound());
     }
 
     @Test
-    void ownershipCannotBeTransferredToYourself() throws Exception {
-        UUID ownerId = systemOwner();
+    void roleCannotBeTransferredToYourself() throws Exception {
+        UUID administratorId = administrator();
 
-        transfer(ownerId, ownerId).andExpect(status().isConflict());
+        transfer(administratorId, administratorId).andExpect(status().isConflict());
     }
 
     private ResultActions createWorkspace(UUID userId) throws Exception {
@@ -92,16 +96,16 @@ class SystemOwnerIT extends ApplicationIntegrationTest {
                         .content("{\"name\":\"New workspace\"}"));
     }
 
-    private ResultActions transfer(UUID callerId, UUID newOwnerId) throws Exception {
+    private ResultActions transfer(UUID callerId, UUID newAdministratorId) throws Exception {
         return mvc.perform(
-                put("/system-owner")
-                        .param("userId", newOwnerId.toString())
+                put("/administrator")
+                        .param("userId", newAdministratorId.toString())
                         .with(SecurityMockMvcRequestPostProcessors.user(email(callerId))));
     }
 
-    private UUID systemOwner() {
+    private UUID administrator() {
         UUID id = user();
-        jdbc.update("update users set system_owner = true where id = ?", id);
+        jdbc.update("update users set administrator = true where id = ?", id);
 
         return id;
     }

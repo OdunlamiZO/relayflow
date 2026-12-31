@@ -42,7 +42,7 @@ public class WorkspaceInviteController {
     @GetMapping("/workspaces/{workspaceId}/invites")
     List<WorkspaceInviteResponse> listInvites(
             @PathVariable UUID workspaceId, Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return inviteService.listPendingInvites(workspaceId);
     }
@@ -53,7 +53,7 @@ public class WorkspaceInviteController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody CreateInviteRequest request,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         UUID inviterId = securityUtils.resolveUserId(authentication);
 
@@ -66,7 +66,7 @@ public class WorkspaceInviteController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID inviteId,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         inviteService.revokeInvite(workspaceId, inviteId);
     }

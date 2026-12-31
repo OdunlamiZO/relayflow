@@ -69,7 +69,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody UpdateWorkspaceRequest request,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return workspaceService.updateWorkspace(workspaceId, request.name());
     }
@@ -112,7 +112,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody InviteMemberRequest request,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return workspaceService.inviteWorkspaceMember(
                 workspaceId, request.email(), request.permissions());
@@ -124,7 +124,7 @@ public class WorkspaceController {
             @PathVariable UUID memberId,
             @Valid @RequestBody UpdateMemberRequest request,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         UUID callerId = authorizationService.getUser(authentication);
 
@@ -138,7 +138,7 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID memberId,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         UUID callerId = authorizationService.getUser(authentication);
 
@@ -151,16 +151,16 @@ public class WorkspaceController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID memberId,
             Authentication authentication) {
-        authorizationService.assertAdmin(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         workspaceService.generatePasswordResetForMember(workspaceId, memberId);
     }
 
-    @PutMapping("/system-owner")
+    @PutMapping("/administrator")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void transferSystemOwnership(@RequestParam UUID userId, Authentication authentication) {
+    void transferAdministrator(@RequestParam UUID userId, Authentication authentication) {
         UUID callerId = authorizationService.getUser(authentication);
 
-        workspaceService.transferSystemOwnership(userId, callerId);
+        workspaceService.transferAdministrator(userId, callerId);
     }
 }

@@ -64,7 +64,6 @@ public class TwoFactorChallengeService {
         return token;
     }
 
-    /** Returns false once the challenge has used all its attempts. */
     @Transactional
     public boolean recordAttempt(TwoFactorChallenge challenge) {
         return challengeRepository.recordAttempt(challenge.getId(), MAX_ATTEMPTS) == 1;

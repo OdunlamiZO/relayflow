@@ -22,7 +22,7 @@ import {
   type WorkspacePermission,
   type WorkspaceRole,
 } from "@/lib/messaging-api";
-import { isAdmin } from "@/lib/workspace-role";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 type Props = {
   workspaceId: string;
@@ -120,12 +120,12 @@ function applyPermissionToggle(
 }
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
-  OWNER: "Owner",
-  ADMIN: "Admin",
+  ADMINISTRATOR: "Administrator",
+  MANAGER: "Manager",
   MEMBER: "Member",
 };
 
-const ASSIGNABLE_ROLES = (["ADMIN", "MEMBER"] as const).map((role) => ({
+const ASSIGNABLE_ROLES = (["MANAGER", "MEMBER"] as const).map((role) => ({
   value: role,
   label: ROLE_LABELS[role],
 }));
@@ -165,7 +165,7 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
   const currentMember = members?.find(
     (member) => member.userId === currentUserId
   );
-  const canManageMembers = isAdmin(currentMember);
+  const canManageMembers = canManageWorkspace(currentMember);
 
   const { data: invites, isLoading: invitesLoading } = useWorkspaceInvites(
     workspaceId,
@@ -325,8 +325,8 @@ export function MembersList({ workspaceId, currentUserId }: Props) {
                 member={member}
                 workspaceId={workspaceId}
                 isCurrentUser={member.userId === currentUserId}
-                viewerIsAdmin={canManageMembers}
-                viewerIsOwner={currentMember?.role === "OWNER"}
+                viewerCanManage={canManageMembers}
+                viewerIsAdministrator={currentMember?.role === "ADMINISTRATOR"}
               />
             ))}
           </ul>
@@ -398,14 +398,14 @@ function MemberRow({
   member,
   workspaceId,
   isCurrentUser,
-  viewerIsAdmin,
-  viewerIsOwner,
+  viewerCanManage,
+  viewerIsAdministrator,
 }: {
   member: WorkspaceMember;
   workspaceId: string;
   isCurrentUser: boolean;
-  viewerIsAdmin: boolean;
-  viewerIsOwner: boolean;
+  viewerCanManage: boolean;
+  viewerIsAdministrator: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [pendingPermissions, setPendingPermissions] = useState<
@@ -421,10 +421,10 @@ function MemberRow({
   const { mutate: generatePasswordReset, isPending: isGeneratingReset } =
     useGenerateMemberPasswordReset(workspaceId);
 
-  const isOwner = member.role === "OWNER";
-  // Only the owner can change or remove admins.
+  const isAdministrator = member.role === "ADMINISTRATOR";
   const canEdit =
-    !isOwner && (viewerIsOwner || (viewerIsAdmin && member.role === "MEMBER"));
+    !isAdministrator &&
+    (viewerIsAdministrator || (viewerCanManage && member.role === "MEMBER"));
 
   function togglePermission(permission: WorkspacePermission) {
     setPendingPermissions((previous) =>
@@ -486,7 +486,7 @@ function MemberRow({
 
           <span
             className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              isAdmin(member)
+              canManageWorkspace(member)
                 ? "bg-purple-bg text-purple-text"
                 : "bg-neutral-100 text-neutral-500"
             }`}
@@ -498,7 +498,9 @@ function MemberRow({
             <IconButton
               icon={expanded ? "expand_less" : "tune"}
               label={
-                viewerIsOwner ? "Edit role and permissions" : "Edit permissions"
+                viewerIsAdministrator
+                  ? "Edit role and permissions"
+                  : "Edit permissions"
               }
               onClick={() => {
                 setPendingPermissions(new Set(member.permissions));
@@ -508,7 +510,7 @@ function MemberRow({
             />
           )}
 
-          {viewerIsAdmin && !isOwner && (
+          {viewerCanManage && !isAdministrator && (
             <IconButton
               icon="password"
               label="Send password reset link"
@@ -527,7 +529,7 @@ function MemberRow({
           )}
         </div>
 
-        {viewerIsAdmin &&
+        {viewerCanManage &&
           member.role === "MEMBER" &&
           !expanded &&
           member.permissions.length > 0 && (
@@ -545,7 +547,7 @@ function MemberRow({
 
         {canEdit && expanded && (
           <div className="border-t border-neutral-100 px-4 pb-4 pt-3">
-            {viewerIsOwner && (
+            {viewerIsAdministrator && (
               <div className="mb-4">
                 <p className="mb-2 text-xs font-medium text-neutral-600">
                   Role
@@ -558,10 +560,10 @@ function MemberRow({
               </div>
             )}
 
-            {pendingRole === "ADMIN" ? (
+            {pendingRole === "MANAGER" ? (
               <p className="mb-4 text-sm text-neutral-500">
-                Admins can do everything in this workspace except add or remove
-                other admins.
+                Managers can do everything in this workspace except add or
+                remove other managers.
               </p>
             ) : (
               <div className="mb-4">

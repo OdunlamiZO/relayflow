@@ -29,7 +29,7 @@ export type AuthenticatedUserResponse = {
   avatarUrl: string | null;
   twoFactorRequired: boolean;
   challengeToken: string | null;
-  systemOwner: boolean;
+  administrator: boolean;
 };
 
 export type SignupResponse = {

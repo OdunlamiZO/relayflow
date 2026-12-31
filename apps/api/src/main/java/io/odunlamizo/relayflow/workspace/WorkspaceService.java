@@ -109,10 +109,10 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public WorkspaceResponse createWorkspace(CreateWorkspaceRequest request, UUID ownerId) {
-        if (userRepository.lockSystemOwner(ownerId).isEmpty()) {
+    public WorkspaceResponse createWorkspace(CreateWorkspaceRequest request, UUID administratorId) {
+        if (userRepository.lockAdministrator(administratorId).isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the system owner can create workspaces");
+                    HttpStatus.FORBIDDEN, "Only the administrator can create workspaces");
         }
 
         Workspace workspace = new Workspace();
@@ -121,14 +121,14 @@ public class WorkspaceService {
 
         WorkspaceMember member = new WorkspaceMember();
         member.setWorkspaceId(workspace.getId());
-        member.setUserId(ownerId);
-        member.setRole(WorkspaceRole.OWNER);
+        member.setUserId(administratorId);
+        member.setRole(WorkspaceRole.ADMINISTRATOR);
         workspaceMemberRepository.save(member);
 
         log.info(
                 "Workspace created {} {}",
                 kv("workspaceId", workspace.getId()),
-                kv("ownerUserId", ownerId));
+                kv("administratorUserId", administratorId));
 
         return mapper.toDto(workspace);
     }
@@ -297,17 +297,18 @@ public class WorkspaceService {
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
-        if (role == WorkspaceRole.OWNER) {
+        if (role == WorkspaceRole.ADMINISTRATOR) {
             throw new IllegalArgumentException(
-                    "Ownership can only be transferred for the whole instance");
+                    "The administrator role can only be transferred for the whole instance");
         }
 
-        if (member.getRole() == WorkspaceRole.OWNER) {
-            throw new IllegalArgumentException("Cannot change the owner's role or permissions");
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException(
+                    "Cannot change the administrator's role or permissions");
         }
 
-        if (member.getRole() == WorkspaceRole.ADMIN || role == WorkspaceRole.ADMIN) {
-            assertCallerIsOwner(workspaceId, callerId);
+        if (member.getRole() == WorkspaceRole.MANAGER || role == WorkspaceRole.MANAGER) {
+            assertCallerIsAdministrator(workspaceId, callerId);
         }
 
         WorkspacePermission.validateDependencies(permissions);
@@ -331,12 +332,12 @@ public class WorkspaceService {
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
-        if (member.getRole() == WorkspaceRole.OWNER) {
-            throw new IllegalArgumentException("Cannot remove the owner of the workspace");
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException("Cannot remove the administrator");
         }
 
-        if (member.getRole() == WorkspaceRole.ADMIN) {
-            assertCallerIsOwner(workspaceId, callerId);
+        if (member.getRole() == WorkspaceRole.MANAGER) {
+            assertCallerIsAdministrator(workspaceId, callerId);
         }
 
         workspaceMemberRepository.delete(member);
@@ -350,44 +351,45 @@ public class WorkspaceService {
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
-        if (member.getRole() == WorkspaceRole.OWNER) {
-            throw new IllegalArgumentException("Cannot reset the owner's password");
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException("Cannot reset the administrator's password");
         }
 
         passwordResetService.issueForUser(member.getUserId());
     }
 
-    /** Moves the instance and every workspace; the previous owner stays as an admin. */
     @Transactional
-    public void transferSystemOwnership(UUID newOwnerId, UUID callerId) {
-        if (userRepository.removeSystemOwner(callerId) == 0) {
+    public void transferAdministrator(UUID newAdministratorId, UUID callerId) {
+        if (userRepository.revokeAdministratorRole(callerId) == 0) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the system owner can transfer ownership");
+                    HttpStatus.FORBIDDEN,
+                    "Only the administrator can transfer the administrator role");
         }
 
-        if (newOwnerId.equals(callerId)) {
-            throw new IllegalArgumentException("Cannot transfer ownership to yourself");
+        if (newAdministratorId.equals(callerId)) {
+            throw new IllegalArgumentException(
+                    "Cannot transfer the administrator role to yourself");
         }
 
-        if (!userRepository.existsById(newOwnerId)) {
+        if (!userRepository.existsById(newAdministratorId)) {
             throw new ResourceNotFoundException("User not found");
         }
 
-        userRepository.makeSystemOwner(newOwnerId);
+        userRepository.grantAdministratorRole(newAdministratorId);
 
-        List<WorkspaceMember> previousOwnerships = workspaceMemberRepository.findByUser(callerId);
+        List<WorkspaceMember> memberships = workspaceMemberRepository.findByUser(callerId);
 
-        for (WorkspaceMember membership : previousOwnerships) {
-            membership.setRole(WorkspaceRole.ADMIN);
+        for (WorkspaceMember membership : memberships) {
+            membership.setRole(WorkspaceRole.MANAGER);
         }
 
-        workspaceMemberRepository.saveAll(previousOwnerships);
-        workspaceMemberRepository.makeOwnerOfAllWorkspaces(newOwnerId);
+        workspaceMemberRepository.saveAll(memberships);
+        workspaceMemberRepository.grantAdministratorRoleInAllWorkspaces(newAdministratorId);
 
         log.info(
-                "System ownership transferred {} {}",
-                kv("previousOwnerUserId", callerId),
-                kv("newOwnerUserId", newOwnerId));
+                "Administrator role transferred {} {}",
+                kv("previousAdministratorUserId", callerId),
+                kv("newAdministratorUserId", newAdministratorId));
     }
 
     @Transactional
@@ -413,16 +415,17 @@ public class WorkspaceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
     }
 
-    private void assertCallerIsOwner(UUID workspaceId, UUID callerId) {
-        boolean isOwner =
+    private void assertCallerIsAdministrator(UUID workspaceId, UUID callerId) {
+        boolean isAdministrator =
                 workspaceMemberRepository
                         .findByWorkspaceAndUser(workspaceId, callerId)
-                        .filter(caller -> caller.getRole() == WorkspaceRole.OWNER)
+                        .filter(caller -> caller.getRole() == WorkspaceRole.ADMINISTRATOR)
                         .isPresent();
 
-        if (!isOwner) {
+        if (!isAdministrator) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the owner can add, change or remove admins");
+                    HttpStatus.FORBIDDEN,
+                    "Only the administrator can add, change or remove managers");
         }
     }
 

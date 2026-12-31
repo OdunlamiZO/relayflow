@@ -35,7 +35,7 @@ import { useAuthentication } from "@/hooks/use-authentication";
 import { useCurrentMember } from "@/hooks/use-current-member";
 import { useSaveWorkflow } from "@/hooks/use-save-workflow";
 import { useWorkflow } from "@/hooks/use-workflow";
-import { isAdmin } from "@/lib/workspace-role";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 import { NodeConfigPanel } from "./NodeConfigPanel";
 import { DeletableEdge } from "./edges/DeletableEdge";
@@ -161,10 +161,10 @@ function EditorCanvas({ workflowId, workspaceId }: Props) {
   const { user } = useAuthentication();
   const currentMember = useCurrentMember(workspaceId, user?.userId);
 
-  // Defaults to allowing edits while currentMember loads so owners don't see a read-only flash.
+  // Defaults to allowing edits while currentMember loads so managers don't see a read-only flash.
   const canEdit =
     !currentMember ||
-    isAdmin(currentMember) ||
+    canManageWorkspace(currentMember) ||
     currentMember.permissions.includes("WORKFLOWS_WRITE");
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);

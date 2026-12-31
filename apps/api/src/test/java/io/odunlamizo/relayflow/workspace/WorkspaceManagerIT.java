@@ -20,14 +20,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-class WorkspaceAdminIT extends ApplicationIntegrationTest {
+class WorkspaceManagerIT extends ApplicationIntegrationTest {
 
     @Autowired private MockMvc mvc;
 
     private UUID workspaceId;
-    private Member owner;
-    private Member admin;
-    private Member otherAdmin;
+    private Member administrator;
+    private Member manager;
+    private Member otherManager;
     private Member member;
 
     private record Member(UUID id, UUID userId) {}
@@ -35,65 +35,65 @@ class WorkspaceAdminIT extends ApplicationIntegrationTest {
     @BeforeEach
     void createMembers() {
         workspaceId = workspace();
-        owner = member("OWNER");
-        admin = member("ADMIN");
-        otherAdmin = member("ADMIN");
+        administrator = member("ADMINISTRATOR");
+        manager = member("MANAGER");
+        otherManager = member("MANAGER");
         member = member("MEMBER");
     }
 
     @Test
-    void adminsManageTheWorkspaceAndItsMembers() throws Exception {
-        perform(admin, get(path("/invites"))).andExpect(status().isOk());
+    void managersManageTheWorkspaceAndItsMembers() throws Exception {
+        perform(manager, get(path("/invites"))).andExpect(status().isOk());
         perform(
-                        admin,
+                        manager,
                         patch("/workspaces/" + workspaceId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"name\":\"Renamed\"}"))
                 .andExpect(status().isOk());
-        update(admin, member, "{\"permissions\":[\"INBOX\"]}")
+        update(manager, member, "{\"permissions\":[\"INBOX\"]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.permissions[0]").value("INBOX"));
-        perform(admin, delete(memberPath(member))).andExpect(status().isNoContent());
+        perform(manager, delete(memberPath(member))).andExpect(status().isNoContent());
     }
 
     @Test
     void membersDoNotManageTheWorkspace() throws Exception {
         perform(member, get(path("/invites"))).andExpect(status().isForbidden());
-        update(member, member, "{\"role\":\"ADMIN\",\"permissions\":[]}")
+        update(member, member, "{\"role\":\"MANAGER\",\"permissions\":[]}")
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void onlyTheOwnerAddsAndRemovesAdmins() throws Exception {
-        String promote = "{\"role\":\"ADMIN\",\"permissions\":[]}";
+    void onlyTheAdministratorAddsAndRemovesManagers() throws Exception {
+        String promote = "{\"role\":\"MANAGER\",\"permissions\":[]}";
         String demote = "{\"role\":\"MEMBER\",\"permissions\":[]}";
 
-        update(admin, member, promote).andExpect(status().isForbidden());
-        update(admin, otherAdmin, demote).andExpect(status().isForbidden());
-        perform(admin, delete(memberPath(otherAdmin))).andExpect(status().isForbidden());
+        update(manager, member, promote).andExpect(status().isForbidden());
+        update(manager, otherManager, demote).andExpect(status().isForbidden());
+        perform(manager, delete(memberPath(otherManager))).andExpect(status().isForbidden());
 
-        update(owner, member, promote)
+        update(administrator, member, promote)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("ADMIN"));
-        update(owner, otherAdmin, demote)
+                .andExpect(jsonPath("$.role").value("MANAGER"));
+        update(administrator, otherManager, demote)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("MEMBER"));
-        perform(owner, delete(memberPath(admin))).andExpect(status().isNoContent());
+        perform(administrator, delete(memberPath(manager))).andExpect(status().isNoContent());
     }
 
     @Test
-    void theOwnerCannotBeChangedOrRemoved() throws Exception {
-        update(admin, owner, "{\"permissions\":[]}").andExpect(status().isConflict());
-        update(admin, member, "{\"role\":\"OWNER\",\"permissions\":[]}")
+    void theAdministratorCannotBeChangedOrRemoved() throws Exception {
+        update(manager, administrator, "{\"permissions\":[]}").andExpect(status().isConflict());
+        update(manager, member, "{\"role\":\"ADMINISTRATOR\",\"permissions\":[]}")
                 .andExpect(status().isConflict());
-        perform(admin, delete(memberPath(owner))).andExpect(status().isConflict());
-        perform(admin, post(memberPath(owner) + "/reset-password"))
+        perform(manager, delete(memberPath(administrator))).andExpect(status().isConflict());
+        perform(manager, post(memberPath(administrator) + "/reset-password"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void aRemovedMemberCanAcceptANewInvite() throws Exception {
-        perform(owner, delete(memberPath(admin))).andExpect(status().isNoContent());
+        perform(administrator, delete(memberPath(manager))).andExpect(status().isNoContent());
         UUID token = UUID.randomUUID();
         UUID inviteId = UUID.randomUUID();
         jdbc.update(
@@ -102,30 +102,30 @@ class WorkspaceAdminIT extends ApplicationIntegrationTest {
                         + " values (?, ?, ?, ?, ?, now() + interval '1 day')",
                 inviteId,
                 workspaceId,
-                owner.userId(),
-                admin.userId() + "@example.com",
+                administrator.userId(),
+                manager.userId() + "@example.com",
                 token);
         jdbc.update(
                 "insert into workspace_invite_permissions (workspace_invite_id, permission)"
                         + " values (?, 'INBOX')",
                 inviteId);
 
-        perform(admin, post("/invites/" + token + "/accept")).andExpect(status().isCreated());
+        perform(manager, post("/invites/" + token + "/accept")).andExpect(status().isCreated());
 
         assertRejoinedAsMember();
     }
 
     @Test
     void aRemovedMemberCanBeAddedAgain() throws Exception {
-        perform(owner, delete(memberPath(admin))).andExpect(status().isNoContent());
+        perform(administrator, delete(memberPath(manager))).andExpect(status().isNoContent());
 
         perform(
-                        owner,
+                        administrator,
                         post(path("/members"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         "{\"email\":\""
-                                                + admin.userId()
+                                                + manager.userId()
                                                 + "@example.com\",\"permissions\":[\"INBOX\"]}"))
                 .andExpect(status().isCreated());
 
@@ -133,9 +133,9 @@ class WorkspaceAdminIT extends ApplicationIntegrationTest {
     }
 
     private void assertRejoinedAsMember() throws Exception {
-        String rejoined = "$[?(@.userId == '" + admin.userId() + "')]";
+        String rejoined = "$[?(@.userId == '" + manager.userId() + "')]";
 
-        perform(owner, get(path("/members")))
+        perform(administrator, get(path("/members")))
                 .andExpect(jsonPath(rejoined + ".role").value("MEMBER"))
                 .andExpect(jsonPath(rejoined + ".permissions[*]").value("INBOX"));
     }

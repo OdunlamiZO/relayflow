@@ -161,7 +161,7 @@ public class AuthenticationService {
         User user = new User();
         user.setEmail(request.email());
         user.setDisplayName(request.name());
-        user.setSystemOwner(true);
+        user.setAdministrator(true);
         user = userRepository.save(user);
 
         UserPreferences prefs = new UserPreferences();
@@ -173,7 +173,7 @@ public class AuthenticationService {
         identity.setProvider(AuthenticationProvider.EMAIL);
         identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
-        // Mail delivery may not be configured yet, so a bootstrapped admin skips verification.
+        // Mail delivery may not be configured yet, so bootstrap skips verification.
         identity.setVerified(true);
         identityRepository.save(identity);
 
@@ -242,7 +242,7 @@ public class AuthenticationService {
                 user.getAvatarUrl(),
                 false,
                 null,
-                user.isSystemOwner());
+                user.isAdministrator());
     }
 
     /** Rejections still commit, so failed attempts are counted. */
@@ -301,7 +301,7 @@ public class AuthenticationService {
                 user.getAvatarUrl(),
                 false,
                 null,
-                user.isSystemOwner());
+                user.isAdministrator());
     }
 
     public AuthenticatedUserResponse getCurrentUser(Authentication authentication) {
@@ -327,7 +327,7 @@ public class AuthenticationService {
                                             stringAttribute(attributes, "picture"),
                                             false,
                                             null,
-                                            user.isSystemOwner()))
+                                            user.isAdministrator()))
                     .orElse(
                             new AuthenticatedUserResponse(
                                     true,
@@ -353,7 +353,7 @@ public class AuthenticationService {
                                             user.getAvatarUrl(),
                                             false,
                                             null,
-                                            user.isSystemOwner()))
+                                            user.isAdministrator()))
                     .orElse(
                             new AuthenticatedUserResponse(
                                     false, null, null, null, null, false, null, false));

@@ -42,8 +42,8 @@ export default async function InboxPage({ searchParams }: Props) {
     redirect(`/inbox?workspaceId=${workspaces[0].id}`);
   }
 
-  const { systemOwner } =
+  const { administrator } =
     await serverAuthenticationApi.getAuthenticationStatus();
 
-  return systemOwner ? <CreateWorkspaceForm /> : <NoWorkspaceMessage />;
+  return administrator ? <CreateWorkspaceForm /> : <NoWorkspaceMessage />;
 }

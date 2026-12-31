@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockCreateWorkspace = vi.fn();
-const mockUseAuthentication = vi.fn(() => ({ user: { systemOwner: true } }));
+const mockUseAuthentication = vi.fn(() => ({ user: { administrator: true } }));
 
 vi.mock("@/hooks/use-authentication", () => ({
   useAuthentication: () => mockUseAuthentication(),
@@ -98,8 +98,8 @@ describe("WorkspaceSwitcher", () => {
     expect(screen.getByPlaceholderText(/workspace name/i)).toBeInTheDocument();
   });
 
-  it("hides New workspace from everyone but the system owner", async () => {
-    mockUseAuthentication.mockReturnValue({ user: { systemOwner: false } });
+  it("hides New workspace from everyone but the administrator", async () => {
+    mockUseAuthentication.mockReturnValue({ user: { administrator: false } });
     renderSwitcher("ws-1");
 
     await userEvent.click(
@@ -111,7 +111,7 @@ describe("WorkspaceSwitcher", () => {
       screen.queryByRole("button", { name: /new workspace/i })
     ).not.toBeInTheDocument();
 
-    mockUseAuthentication.mockReturnValue({ user: { systemOwner: true } });
+    mockUseAuthentication.mockReturnValue({ user: { administrator: true } });
   });
 
   it("calls createWorkspace with the entered name", async () => {

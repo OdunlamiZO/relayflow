@@ -7,7 +7,7 @@ import { ApiError, apiErrorMessage, readResponseBody } from "@/lib/api-client";
 
 // Server-only; do not import from client components.
 
-type AuthenticationStatus = { authenticated: boolean; systemOwner?: boolean };
+type AuthenticationStatus = { authenticated: boolean; administrator?: boolean };
 type InstanceStatus = { bootstrapped: boolean };
 
 export class ServerAuthenticationClient {

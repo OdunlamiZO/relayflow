@@ -38,7 +38,7 @@ class AuthenticationIT extends ApplicationIntegrationTest {
     }
 
     @Test
-    void bootstrapCreatesOwnerAndSessionAndCannotRunTwice() throws Exception {
+    void bootstrapCreatesAdministratorAndSessionAndCannotRunTwice() throws Exception {
         mvc.perform(get("/auth/bootstrap-status"))
                 .andExpect(jsonPath("$.bootstrapped").value(false));
 
@@ -48,7 +48,7 @@ class AuthenticationIT extends ApplicationIntegrationTest {
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 """
-                                {"email":"owner@example.com","name":"Owner",
+                                {"email":"administrator@example.com","name":"Administrator",
                                  "password":"Strong-password-123!","workspaceName":"My workspace"}
                                 """))
                         .andExpect(status().isOk())
@@ -57,15 +57,15 @@ class AuthenticationIT extends ApplicationIntegrationTest {
 
         assertThat(jdbc.queryForObject("select count(*) from users", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select role from workspace_members", String.class))
-                .isEqualTo("OWNER");
+                .isEqualTo("ADMINISTRATOR");
         String hash = jdbc.queryForObject("select credential from user_identities", String.class);
         assertThat(encoder.matches("Strong-password-123!", hash)).isTrue();
         MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
         assertThat(session).isNotNull();
         mvc.perform(get("/auth/me").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("owner@example.com"))
-                .andExpect(jsonPath("$.systemOwner").value(true));
+                .andExpect(jsonPath("$.email").value("administrator@example.com"))
+                .andExpect(jsonPath("$.administrator").value(true));
         mvc.perform(
                         post("/auth/bootstrap")
                                 .contentType(MediaType.APPLICATION_JSON)

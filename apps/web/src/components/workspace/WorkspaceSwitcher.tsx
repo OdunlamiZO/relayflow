@@ -221,7 +221,7 @@ export function WorkspaceSwitcher({ workspaceId }: Props) {
                 </ul>
               )}
 
-              {user?.systemOwner && (
+              {user?.administrator && (
                 <div
                   className={
                     workspaces.length > 0

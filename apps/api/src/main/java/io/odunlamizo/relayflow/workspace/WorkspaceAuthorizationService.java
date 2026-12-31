@@ -43,11 +43,11 @@ public class WorkspaceAuthorizationService {
         resolveMember(workspaceId, authentication);
     }
 
-    public void assertAdmin(UUID workspaceId, Authentication authentication) {
+    public void assertManager(UUID workspaceId, Authentication authentication) {
         WorkspaceMember member = resolveMember(workspaceId, authentication);
 
         if (!member.getRole().canManageWorkspace()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin required");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Manager required");
         }
     }
 

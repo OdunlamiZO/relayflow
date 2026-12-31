@@ -20,7 +20,7 @@ import {
   RESERVED_CONTACT_FIELDS,
   RESERVED_CONTACT_FIELD_KEYS,
 } from "@/lib/messaging-api";
-import { isAdmin } from "@/lib/workspace-role";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 import { ContactTagEditor } from "./ContactTagEditor";
 
@@ -268,7 +268,7 @@ function ContactCustomFieldsSection({
   const { showToast } = useToast();
 
   const canEdit =
-    isAdmin(currentMember) ||
+    canManageWorkspace(currentMember) ||
     currentMember?.permissions.includes("CONTACT_FIELDS_WRITE") === true;
 
   const fields = [

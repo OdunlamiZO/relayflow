@@ -12,4 +12,4 @@ public record AuthenticatedUserResponse(
         String avatarUrl,
         boolean twoFactorRequired,
         String challengeToken,
-        boolean systemOwner) {}
+        boolean administrator) {}

@@ -60,7 +60,7 @@ docker compose --profile prod up -d
    ```bash
    docker compose --profile prod ps
    ```
-3. Visit `https://<RELAYFLOW_WEB_DOMAIN>` and complete the first admin signup.
+3. Visit `https://<RELAYFLOW_WEB_DOMAIN>` and complete the first administrator signup.
 
 ## Plugins
 
@@ -79,7 +79,7 @@ The API logs the SHA-256 of each plugin JAR it finds (`Plugin JAR checksum`) and
 full access to its database and secrets, so install only plugins you trust. See
 [`plugins.md`](plugins.md) to write one.
 
-Workspace admins choose their workspace's chat model, transcription, and storage plugins and
+Workspace managers choose their workspace's chat model, transcription, and storage plugins and
 models in **Settings → Providers**. Anything a workspace leaves on the instance default uses the
 Redis keys below. Nothing is chosen for you: with no provider or no model, that feature doesn't
 run, and conversations and voice notes wait for a person.

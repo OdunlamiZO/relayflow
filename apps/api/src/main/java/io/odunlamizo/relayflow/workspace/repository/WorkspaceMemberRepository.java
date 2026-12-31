@@ -44,7 +44,6 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
                     """)
     void restoreRemoved(@Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
 
-    /** Reuses a removed membership's row, since each user has only one per workspace. */
     default WorkspaceMember addMember(
             UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
         restoreRemoved(workspaceId, userId);
@@ -59,18 +58,17 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
         return save(member);
     }
 
-    /** Adds the user to workspaces they aren't in, restoring removed memberships. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             nativeQuery = true,
             value =
                     """
                     insert into workspace_members (workspace_id, user_id, role)
-                    select w.id, :userId, 'OWNER' from workspaces w where w.deleted_at is null
+                    select w.id, :userId, 'ADMINISTRATOR' from workspaces w where w.deleted_at is null
                     on conflict (workspace_id, user_id)
-                    do update set role = 'OWNER', deleted_at = null
+                    do update set role = 'ADMINISTRATOR', deleted_at = null
                     """)
-    void makeOwnerOfAllWorkspaces(@Param("userId") UUID userId);
+    void grantAdministratorRoleInAllWorkspaces(@Param("userId") UUID userId);
 
     @Modifying
     @Query("UPDATE WorkspaceMember m SET m.deletedAt = :now WHERE m.workspaceId = :workspaceId")

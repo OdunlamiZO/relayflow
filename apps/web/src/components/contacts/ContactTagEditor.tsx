@@ -8,7 +8,7 @@ import { useCurrentMember } from "@/hooks/use-current-member";
 import { useUpdateContactTags } from "@/hooks/use-update-contact-tags";
 import { useWorkspace } from "@/hooks/use-workspaces";
 import { errorMessage } from "@/lib/error-message";
-import { isAdmin } from "@/lib/workspace-role";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 import { ContactTagPill, ContactTagPills, tagColor } from "./ContactTagPill";
 
@@ -26,7 +26,7 @@ export function ContactTagEditor({ contactId, workspaceId, tags }: Props) {
   const { showToast } = useToast();
 
   const canEdit =
-    isAdmin(currentMember) ||
+    canManageWorkspace(currentMember) ||
     currentMember?.permissions.includes("CONTACT_FIELDS_WRITE") === true;
 
   const definitions = workspace?.contactTagDefinitions ?? [];

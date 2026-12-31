@@ -14,11 +14,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Runs V19 on its own schema, over data from before there was a system owner. */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class SystemOwnerMigrationIT extends ApplicationIntegrationTest {
+class AdministratorMigrationIT extends ApplicationIntegrationTest {
 
-    private static final String SCHEMA = "system_owner_migration";
+    private static final String SCHEMA = "administrator_migration";
 
     @Autowired private DataSource dataSource;
 
@@ -41,10 +40,10 @@ class SystemOwnerMigrationIT extends ApplicationIntegrationTest {
 
         migrate("19");
 
-        assertThat(systemOwner()).isEqualTo(firstOwner);
-        assertThat(role(first, firstOwner)).isEqualTo("OWNER");
-        assertThat(role(second, firstOwner)).isEqualTo("OWNER");
-        assertThat(role(second, laterOwner)).isEqualTo("ADMIN");
+        assertThat(administrator()).isEqualTo(firstOwner);
+        assertThat(role(first, firstOwner)).isEqualTo("ADMINISTRATOR");
+        assertThat(role(second, firstOwner)).isEqualTo("ADMINISTRATOR");
+        assertThat(role(second, laterOwner)).isEqualTo("MANAGER");
     }
 
     @Test
@@ -55,7 +54,7 @@ class SystemOwnerMigrationIT extends ApplicationIntegrationTest {
 
         migrate("19");
 
-        assertThat(systemOwner()).isEqualTo(oldest);
+        assertThat(administrator()).isEqualTo(oldest);
     }
 
     private void migrate(String version) {
@@ -101,9 +100,9 @@ class SystemOwnerMigrationIT extends ApplicationIntegrationTest {
                 userId);
     }
 
-    private UUID systemOwner() {
+    private UUID administrator() {
         return jdbc.queryForObject(
-                "select id from " + SCHEMA + ".users where system_owner", UUID.class);
+                "select id from " + SCHEMA + ".users where administrator", UUID.class);
     }
 
     private String role(UUID workspaceId, UUID userId) {

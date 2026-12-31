@@ -32,9 +32,9 @@ vi.mock("@/hooks/use-workspace-invites", () => ({
 vi.mock("@/hooks/use-workspace-members", () => ({
   useWorkspaceMembers: () => ({
     data: [
-      member("Olivia", "OWNER"),
-      member("Adam", "ADMIN"),
-      member("Ada", "ADMIN"),
+      member("Olivia", "ADMINISTRATOR"),
+      member("Adam", "MANAGER"),
+      member("Ada", "MANAGER"),
       member("Mina", "MEMBER"),
     ],
     isLoading: false,
@@ -61,26 +61,26 @@ function row(displayName: string) {
 describe("MembersList", () => {
   beforeEach(() => mockUpdateMember.mockClear());
 
-  it("lets the owner make a member an admin", async () => {
+  it("lets the administrator make a member a manager", async () => {
     render(<MembersList workspaceId="ws-1" currentUserId="Olivia" />);
 
     await userEvent.click(
       row("Mina").getByRole("button", { name: "Edit role and permissions" })
     );
     await userEvent.click(row("Mina").getByRole("button", { name: /^Member/ }));
-    await userEvent.click(row("Mina").getByText("Admin"));
+    await userEvent.click(row("Mina").getByText("Manager"));
     await userEvent.click(row("Mina").getByRole("button", { name: "Save" }));
 
     expect(mockUpdateMember).toHaveBeenCalledWith(
       {
         memberId: "member-Mina",
-        request: { role: "ADMIN", permissions: ["INBOX"] },
+        request: { role: "MANAGER", permissions: ["INBOX"] },
       },
       expect.any(Object)
     );
   });
 
-  it("lets admins manage members but not other admins or the owner", () => {
+  it("lets managers manage members but not other managers or the administrator", () => {
     render(<MembersList workspaceId="ws-1" currentUserId="Adam" />);
 
     expect(
