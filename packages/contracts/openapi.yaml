@@ -589,31 +589,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/WorkspaceMemberResponse"
-    post:
-      operationId: inviteWorkspaceMemberDirectly
-      summary: Add or invite a workspace member directly by email
-      tags: [WorkspaceMembers]
-      parameters:
-        - $ref: "#/components/parameters/workspaceIdPath"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InviteMemberRequest"
-      responses:
-        "201":
-          description: Workspace member added
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMemberResponse"
-        "409":
-          description: User is already a member of this workspace
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
 
   /workspaces/{workspaceId}/members/{memberId}:
     patch:
@@ -3460,19 +3435,6 @@ components:
       properties:
         otp:
           type: string
-
-    InviteMemberRequest:
-      type: object
-      required: [email, permissions]
-      properties:
-        email:
-          type: string
-          format: email
-        permissions:
-          type: array
-          uniqueItems: true
-          items:
-            $ref: "#/components/schemas/WorkspacePermission"
 
     UpdateMemberRequest:
       type: object

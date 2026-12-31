@@ -32,7 +32,6 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -256,50 +255,6 @@ public class WorkspaceService {
         return members.stream()
                 .map(member -> toMemberResponse(member, userMap.get(member.getUserId())))
                 .toList();
-    }
-
-    @Transactional
-    public WorkspaceMemberResponse inviteWorkspaceMember(
-            UUID workspaceId, String email, Set<WorkspacePermission> permissions) {
-        User user =
-                userRepository
-                        .findByEmail(email)
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                "No user found with email: " + email));
-
-        if (workspaceMemberRepository
-                .findByWorkspaceAndUser(workspaceId, user.getId())
-                .isPresent()) {
-            throw new IllegalArgumentException("User is already a member of this workspace");
-        }
-
-        WorkspacePermission.validateDependencies(permissions);
-
-        WorkspaceMember member = addMember(workspaceId, user.getId(), permissions);
-
-        log.info(
-                "Member invited {} {}", kv("workspaceId", workspaceId), kv("userId", user.getId()));
-
-        return toMemberResponse(member, user);
-    }
-
-    @Transactional
-    public WorkspaceMember addMember(
-            UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
-        workspaceMemberRepository.restoreMembership(workspaceId, userId);
-
-        WorkspaceMember member =
-                workspaceMemberRepository
-                        .findByWorkspaceAndUser(workspaceId, userId)
-                        .orElseGet(WorkspaceMember::new);
-        member.setWorkspaceId(workspaceId);
-        member.setUserId(userId);
-        member.setRole(WorkspaceRole.MEMBER);
-        member.setPermissions(new LinkedHashSet<>(permissions));
-
-        return workspaceMemberRepository.save(member);
     }
 
     @Transactional

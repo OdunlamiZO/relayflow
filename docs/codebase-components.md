@@ -978,7 +978,7 @@ Important methods:
 
 - `listWorkspaces`, `createWorkspace`
 - `updateWorkspace`, `updateContactFieldDefinitions`
-- `listMembers`, `inviteMember`, `updateMember`, `removeMember`, `generatePasswordResetForMember` — manager-only
+- `listMembers`, `updateMember`, `removeMember`, `generatePasswordResetForMember` — manager-only
 - `transferAdministrator` — administrator only
 
 We need it as the REST boundary for workspace settings and team management.
@@ -994,8 +994,7 @@ Important methods:
 - `createWorkspace`: creates a workspace and administrator membership, or throws `403` if the user isn't the administrator. Locks the administrator's row so a transfer can't run at the same time. Used both by `AuthenticationService.bootstrap` (first-run instance setup) and by the authenticated "create another workspace" flow.
 - `listWorkspaces`: lists workspaces by membership. Also used by `SseController` to check that a subscriber is a member of the workspace it's connecting to.
 - `updateContactFieldDefinitions`: validates no key collides with a `ReservedContactField` key, then replaces `Workspace.contactFieldDefinitions`.
-- `listWorkspaceMembers`, `inviteWorkspaceMember`, `updateWorkspaceMember`, `removeWorkspaceMember`: member management that never adds, changes or removes the administrator. Only the administrator can add, change or remove managers.
-- `addMember`: adds a user as a member with the given permissions, restoring their membership if they were removed. Also used by `WorkspaceInviteService.acceptInvite`.
+- `listWorkspaceMembers`, `updateWorkspaceMember`, `removeWorkspaceMember`: member management that never adds, changes or removes the administrator. Only the administrator can add, change or remove managers.
 - `transferAdministrator`: makes another user the administrator, with that role in every workspace, adding them where needed. The previous administrator stays as a manager.
 - `generatePasswordResetForMember`: resolves `WorkspaceMember` → `userId`, then delegates to `PasswordResetService.issueForUser` — the same issuing path a member's own self-service request uses.
 - `deleteWorkspace`: removes all workspace-owned data — reaches into `channel`/`contact`/`messaging`/`workflow`/`agent` repositories directly for the cascade, since those domains don't expose their own bulk-delete-by-workspace service method.
@@ -1085,7 +1084,7 @@ Creates, lists, revokes, previews, and accepts workspace invites.
 Important behaviors:
 
 - stores expiring invite tokens.
-- carries a permission set into accepted membership.
+- carries a permission set into accepted membership, restoring the membership of someone who was removed.
 - `acceptInvite(token, userId)`: idempotent on `ACCEPTED` (returns the workspace ID so the caller can redirect), throws `410 GONE` on `REVOKED`/`EXPIRED`, and requires a case-insensitive match between the accepting user's email and the invite's email (`403` otherwise).
 - `hasPendingInvite(email)` / `acceptPendingInvites(user)`: used by [`OAuth2UserProvisioningService`](#oauth2userprovisioningservice) to let an invited person create their account with Google and join every workspace that invited them.
 
@@ -1286,7 +1285,6 @@ Source:
 - [`CreateApiKeyResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateApiKeyResponse.java)
 - [`CreateInviteRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateInviteRequest.java)
 - [`CreateWorkspaceRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateWorkspaceRequest.java)
-- [`InviteMemberRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/InviteMemberRequest.java)
 - [`InvitePreviewResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/InvitePreviewResponse.java)
 - [`SaveSecretRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/SaveSecretRequest.java)
 - [`SecretResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/SecretResponse.java)
@@ -1301,7 +1299,7 @@ Source:
 
 - `CreateWorkspaceRequest`, `UpdateWorkspaceRequest`, `WorkspaceResponse`
 - `UpdateContactFieldDefinitionsRequest`
-- `InviteMemberRequest`, `UpdateMemberRequest`, `WorkspaceMemberResponse`
+- `UpdateMemberRequest`, `WorkspaceMemberResponse`
 - `CreateInviteRequest`, `WorkspaceInviteResponse`, `InvitePreviewResponse`, `InviteAcceptedResponse` (nested in `WorkspaceInviteController`: the joined `workspaceId`)
 - `UpdateContactAccessRequest` (`contactAccess` and an optional default `phoneRegion` for local numbers), `UpdateContactTagDefinitionsRequest` (the full list of tag definitions; null becomes empty)
 - `CreateApiKeyRequest`, `ApiKeyResponse`, `CreateApiKeyResponse`
@@ -4152,7 +4150,6 @@ Source:
 - [`apps/web/src/hooks/use-create-workspace.ts`](../apps/web/src/hooks/use-create-workspace.ts)
 - [`apps/web/src/hooks/use-current-member.ts`](../apps/web/src/hooks/use-current-member.ts)
 - [`apps/web/src/hooks/use-generate-member-password-reset.ts`](../apps/web/src/hooks/use-generate-member-password-reset.ts)
-- [`apps/web/src/hooks/use-invite-member.ts`](../apps/web/src/hooks/use-invite-member.ts)
 - [`apps/web/src/hooks/use-invite-preview.ts`](../apps/web/src/hooks/use-invite-preview.ts)
 - [`apps/web/src/hooks/use-remove-from-whitelist.ts`](../apps/web/src/hooks/use-remove-from-whitelist.ts)
 - [`apps/web/src/hooks/use-remove-member.ts`](../apps/web/src/hooks/use-remove-member.ts)
@@ -4181,7 +4178,7 @@ Source:
 - `useRemoveMember`: removes a member.
 - `useGenerateMemberPasswordReset`: manager action — emails a member a password reset link; success/error surfaced via toast.
 - `useWorkspaceInvites`: fetches pending invites.
-- `useCreateInvite` / `useInviteMember`: creates invites.
+- `useCreateInvite`: creates invites.
 - `useRevokeInvite`: revokes invites.
 - `useInvitePreview`: loads public invite preview data.
 - `useAcceptInvite`: accepts an invite.

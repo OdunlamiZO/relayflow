@@ -58,7 +58,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    static PasswordEncoder passwordEncoder() {
+    PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 

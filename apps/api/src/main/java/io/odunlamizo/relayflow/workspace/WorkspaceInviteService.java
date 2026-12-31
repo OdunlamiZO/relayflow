@@ -11,7 +11,9 @@ import io.odunlamizo.relayflow.email.EmailService;
 import io.odunlamizo.relayflow.workspace.domain.Workspace;
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceInvite;
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceInvite.InviteStatus;
+import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
 import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
+import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import io.odunlamizo.relayflow.workspace.dto.CreateInviteRequest;
 import io.odunlamizo.relayflow.workspace.dto.InvitePreviewResponse;
 import io.odunlamizo.relayflow.workspace.dto.WorkspaceInviteResponse;
@@ -20,7 +22,9 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceMemberRepository;
 import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,8 +45,6 @@ public class WorkspaceInviteService {
 
     private final WorkspaceMemberRepository memberRepository;
 
-    private final WorkspaceService workspaceService;
-
     private final UserRepository userRepository;
 
     private final EmailService emailService;
@@ -55,7 +57,6 @@ public class WorkspaceInviteService {
             WorkspaceInviteRepository inviteRepository,
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository memberRepository,
-            WorkspaceService workspaceService,
             UserRepository userRepository,
             EmailService emailService,
             @Value("${relayflow.web.base-url:http://localhost:3000}") String webBaseUrl,
@@ -63,7 +64,6 @@ public class WorkspaceInviteService {
         this.inviteRepository = inviteRepository;
         this.workspaceRepository = workspaceRepository;
         this.memberRepository = memberRepository;
-        this.workspaceService = workspaceService;
         this.userRepository = userRepository;
         this.emailService = emailService;
         this.webBaseUrl = webBaseUrl;
@@ -227,7 +227,7 @@ public class WorkspaceInviteService {
         }
 
         if (memberRepository.findByWorkspaceAndUser(invite.getWorkspaceId(), userId).isEmpty()) {
-            workspaceService.addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
+            addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
         }
 
         invite.setAcceptedAt(Instant.now());
@@ -254,6 +254,20 @@ public class WorkspaceInviteService {
                 .filter(invite -> invite.status() == InviteStatus.PENDING)
                 .map(invite -> acceptInvite(invite.getToken(), user.getId()))
                 .toList();
+    }
+
+    private void addMember(UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
+        memberRepository.restoreMembership(workspaceId, userId);
+
+        WorkspaceMember member =
+                memberRepository
+                        .findByWorkspaceAndUser(workspaceId, userId)
+                        .orElseGet(WorkspaceMember::new);
+        member.setWorkspaceId(workspaceId);
+        member.setUserId(userId);
+        member.setRole(WorkspaceRole.MEMBER);
+        member.setPermissions(new LinkedHashSet<>(permissions));
+        memberRepository.save(member);
     }
 
     private String resolveDisplayName(UUID userId) {

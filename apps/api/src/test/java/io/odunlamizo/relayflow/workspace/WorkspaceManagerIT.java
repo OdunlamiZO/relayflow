@@ -115,23 +115,6 @@ class WorkspaceManagerIT extends ApplicationIntegrationTest {
         assertRejoinedAsMember();
     }
 
-    @Test
-    void aRemovedMemberCanBeAddedAgain() throws Exception {
-        perform(administrator, delete(memberPath(manager))).andExpect(status().isNoContent());
-
-        perform(
-                        administrator,
-                        post(path("/members"))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        "{\"email\":\""
-                                                + manager.userId()
-                                                + "@example.com\",\"permissions\":[\"INBOX\"]}"))
-                .andExpect(status().isCreated());
-
-        assertRejoinedAsMember();
-    }
-
     private void assertRejoinedAsMember() throws Exception {
         String rejoined = "$[?(@.userId == '" + manager.userId() + "')]";
 

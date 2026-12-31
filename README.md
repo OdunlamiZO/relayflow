@@ -161,7 +161,6 @@ There is no self-service "change password" form — a password only ever changes
 - `POST   /workspaces/{workspaceId}/whitelist` — `{"phoneNumbers": [...]}`; numbers are stored in international format, already-listed ones are skipped, and any invalid number fails the request with `400`; manager only
 - `DELETE /workspaces/{workspaceId}/whitelist/{entryId}` — manager only
 - `GET    /workspaces/{workspaceId}/members`
-- `POST   /workspaces/{workspaceId}/members`
 - `PATCH  /workspaces/{workspaceId}/members/{memberId}` — manager only; only the administrator can add, change or remove managers
 - `DELETE /workspaces/{workspaceId}/members/{memberId}`
 - `POST   /workspaces/{workspaceId}/members/{memberId}/reset-password` — manager-only; emails the member a password reset link

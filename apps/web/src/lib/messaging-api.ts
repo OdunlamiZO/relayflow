@@ -306,11 +306,6 @@ export type WorkspaceMember = {
   joinedAt: string;
 };
 
-export type InviteMemberRequest = {
-  email: string;
-  permissions: WorkspacePermission[];
-};
-
 export type UpdateMemberRequest = {
   role?: WorkspaceRole;
   permissions: WorkspacePermission[];
@@ -948,13 +943,6 @@ export class MessagingApiClient {
   listMembers(workspaceId: string) {
     return this.request<WorkspaceMember[]>(
       `/workspaces/${encodeURIComponent(workspaceId)}/members`
-    );
-  }
-
-  inviteMember(workspaceId: string, request: InviteMemberRequest) {
-    return this.request<WorkspaceMember>(
-      `/workspaces/${encodeURIComponent(workspaceId)}/members`,
-      { method: "POST", body: request }
     );
   }
 

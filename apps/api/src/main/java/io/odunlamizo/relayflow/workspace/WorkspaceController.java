@@ -5,7 +5,6 @@ package io.odunlamizo.relayflow.workspace;
 import io.odunlamizo.relayflow.authentication.SecurityUtils;
 import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
 import io.odunlamizo.relayflow.workspace.dto.CreateWorkspaceRequest;
-import io.odunlamizo.relayflow.workspace.dto.InviteMemberRequest;
 import io.odunlamizo.relayflow.workspace.dto.UpdateContactFieldDefinitionsRequest;
 import io.odunlamizo.relayflow.workspace.dto.UpdateContactTagDefinitionsRequest;
 import io.odunlamizo.relayflow.workspace.dto.UpdateMemberRequest;
@@ -104,18 +103,6 @@ public class WorkspaceController {
         authorizationService.assertMember(workspaceId, authentication);
 
         return workspaceService.listWorkspaceMembers(workspaceId);
-    }
-
-    @PostMapping("/workspaces/{workspaceId}/members")
-    @ResponseStatus(HttpStatus.CREATED)
-    WorkspaceMemberResponse inviteMember(
-            @PathVariable UUID workspaceId,
-            @Valid @RequestBody InviteMemberRequest request,
-            Authentication authentication) {
-        authorizationService.assertManager(workspaceId, authentication);
-
-        return workspaceService.inviteWorkspaceMember(
-                workspaceId, request.email(), request.permissions());
     }
 
     @PatchMapping("/workspaces/{workspaceId}/members/{memberId}")
