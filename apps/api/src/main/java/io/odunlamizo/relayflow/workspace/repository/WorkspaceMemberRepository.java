@@ -3,13 +3,9 @@ package io.odunlamizo.relayflow.workspace.repository;
 // Docs: docs/codebase-components.md#workspace-repositories
 
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
-import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
-import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import java.time.Instant;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -43,20 +39,6 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
                       and deleted_at is not null
                     """)
     void restoreMembership(@Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
-
-    default WorkspaceMember addMember(
-            UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
-        restoreMembership(workspaceId, userId);
-
-        WorkspaceMember member =
-                findByWorkspaceAndUser(workspaceId, userId).orElseGet(WorkspaceMember::new);
-        member.setWorkspaceId(workspaceId);
-        member.setUserId(userId);
-        member.setRole(WorkspaceRole.MEMBER);
-        member.setPermissions(new LinkedHashSet<>(permissions));
-
-        return save(member);
-    }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(

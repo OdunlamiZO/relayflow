@@ -995,6 +995,7 @@ Important methods:
 - `listWorkspaces`: lists workspaces by membership. Also used by `SseController` to check that a subscriber is a member of the workspace it's connecting to.
 - `updateContactFieldDefinitions`: validates no key collides with a `ReservedContactField` key, then replaces `Workspace.contactFieldDefinitions`.
 - `listWorkspaceMembers`, `inviteWorkspaceMember`, `updateWorkspaceMember`, `removeWorkspaceMember`: member management that never adds, changes or removes the administrator. Only the administrator can add, change or remove managers.
+- `addMember`: adds a user as a member with the given permissions, restoring their membership if they were removed. Also used by `WorkspaceInviteService.acceptInvite`.
 - `transferAdministrator`: makes another user the administrator, with that role in every workspace, adding them where needed. The previous administrator stays as a manager.
 - `generatePasswordResetForMember`: resolves `WorkspaceMember` → `userId`, then delegates to `PasswordResetService.issueForUser` — the same issuing path a member's own self-service request uses.
 - `deleteWorkspace`: removes all workspace-owned data — reaches into `channel`/`contact`/`messaging`/`workflow`/`agent` repositories directly for the cascade, since those domains don't expose their own bulk-delete-by-workspace service method.

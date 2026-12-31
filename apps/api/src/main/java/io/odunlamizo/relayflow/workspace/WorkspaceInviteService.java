@@ -41,6 +41,8 @@ public class WorkspaceInviteService {
 
     private final WorkspaceMemberRepository memberRepository;
 
+    private final WorkspaceService workspaceService;
+
     private final UserRepository userRepository;
 
     private final EmailService emailService;
@@ -53,6 +55,7 @@ public class WorkspaceInviteService {
             WorkspaceInviteRepository inviteRepository,
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository memberRepository,
+            WorkspaceService workspaceService,
             UserRepository userRepository,
             EmailService emailService,
             @Value("${relayflow.web.base-url:http://localhost:3000}") String webBaseUrl,
@@ -60,6 +63,7 @@ public class WorkspaceInviteService {
         this.inviteRepository = inviteRepository;
         this.workspaceRepository = workspaceRepository;
         this.memberRepository = memberRepository;
+        this.workspaceService = workspaceService;
         this.userRepository = userRepository;
         this.emailService = emailService;
         this.webBaseUrl = webBaseUrl;
@@ -223,7 +227,7 @@ public class WorkspaceInviteService {
         }
 
         if (memberRepository.findByWorkspaceAndUser(invite.getWorkspaceId(), userId).isEmpty()) {
-            memberRepository.addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
+            workspaceService.addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
         }
 
         invite.setAcceptedAt(Instant.now());

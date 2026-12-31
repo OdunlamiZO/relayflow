@@ -32,6 +32,7 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -276,13 +277,29 @@ public class WorkspaceService {
 
         WorkspacePermission.validateDependencies(permissions);
 
-        WorkspaceMember member =
-                workspaceMemberRepository.addMember(workspaceId, user.getId(), permissions);
+        WorkspaceMember member = addMember(workspaceId, user.getId(), permissions);
 
         log.info(
                 "Member invited {} {}", kv("workspaceId", workspaceId), kv("userId", user.getId()));
 
         return toMemberResponse(member, user);
+    }
+
+    @Transactional
+    public WorkspaceMember addMember(
+            UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
+        workspaceMemberRepository.restoreMembership(workspaceId, userId);
+
+        WorkspaceMember member =
+                workspaceMemberRepository
+                        .findByWorkspaceAndUser(workspaceId, userId)
+                        .orElseGet(WorkspaceMember::new);
+        member.setWorkspaceId(workspaceId);
+        member.setUserId(userId);
+        member.setRole(WorkspaceRole.MEMBER);
+        member.setPermissions(new LinkedHashSet<>(permissions));
+
+        return workspaceMemberRepository.save(member);
     }
 
     @Transactional
