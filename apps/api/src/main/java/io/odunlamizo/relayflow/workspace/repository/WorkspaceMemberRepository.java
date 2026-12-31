@@ -42,11 +42,11 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
                     where workspace_id = :workspaceId and user_id = :userId
                       and deleted_at is not null
                     """)
-    void restoreRemoved(@Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
+    void restoreMembership(@Param("workspaceId") UUID workspaceId, @Param("userId") UUID userId);
 
     default WorkspaceMember addMember(
             UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
-        restoreRemoved(workspaceId, userId);
+        restoreMembership(workspaceId, userId);
 
         WorkspaceMember member =
                 findByWorkspaceAndUser(workspaceId, userId).orElseGet(WorkspaceMember::new);
