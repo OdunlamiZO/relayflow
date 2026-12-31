@@ -161,6 +161,7 @@ public class AuthenticationService {
         User user = new User();
         user.setEmail(request.email());
         user.setDisplayName(request.name());
+        user.setAdministrator(true);
         user = userRepository.save(user);
 
         UserPreferences prefs = new UserPreferences();
@@ -172,7 +173,7 @@ public class AuthenticationService {
         identity.setProvider(AuthenticationProvider.EMAIL);
         identity.setProviderSubject(user.getEmail());
         identity.setCredential(passwordEncoder.encode(request.password()));
-        // Mail delivery may not be configured yet, so a bootstrapped admin skips verification.
+        // Mail delivery may not be configured yet, so bootstrap skips verification.
         identity.setVerified(true);
         identityRepository.save(identity);
 
@@ -228,7 +229,7 @@ public class AuthenticationService {
             String challengeToken = twoFactorChallengeService.issueChallenge(user);
 
             return new AuthenticatedUserResponse(
-                    false, null, null, null, null, true, challengeToken);
+                    false, null, null, null, null, true, challengeToken, false);
         }
 
         log.info("User logged in {} {}", kv("userId", user.getId()), kv("method", "password"));
@@ -240,10 +241,12 @@ public class AuthenticationService {
                 user.getDisplayName(),
                 user.getAvatarUrl(),
                 false,
-                null);
+                null,
+                user.isAdministrator());
     }
 
-    @Transactional
+    /** Rejections still commit, so failed attempts are counted. */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthenticatedUserResponse login2FA(
             Login2FARequest request,
             HttpServletRequest httpRequest,
@@ -262,6 +265,11 @@ public class AuthenticationService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "This 2FA challenge has expired. Please log in again.");
+        }
+
+        if (!twoFactorChallengeService.recordAttempt(challenge)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Too many incorrect codes. Please log in again.");
         }
 
         User user = challenge.getUser();
@@ -292,12 +300,13 @@ public class AuthenticationService {
                 user.getDisplayName(),
                 user.getAvatarUrl(),
                 false,
-                null);
+                null,
+                user.isAdministrator());
     }
 
     public AuthenticatedUserResponse getCurrentUser(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
-            return new AuthenticatedUserResponse(false, null, null, null, null, false, null);
+            return new AuthenticatedUserResponse(false, null, null, null, null, false, null, false);
         }
 
         Object principal = authentication.getPrincipal();
@@ -317,7 +326,8 @@ public class AuthenticationService {
                                             stringAttribute(attributes, "name"),
                                             stringAttribute(attributes, "picture"),
                                             false,
-                                            null))
+                                            null,
+                                            user.isAdministrator()))
                     .orElse(
                             new AuthenticatedUserResponse(
                                     true,
@@ -326,7 +336,8 @@ public class AuthenticationService {
                                     stringAttribute(attributes, "name"),
                                     stringAttribute(attributes, "picture"),
                                     false,
-                                    null));
+                                    null,
+                                    false));
         }
 
         if (principal instanceof UserDetails userDetails) {
@@ -341,13 +352,14 @@ public class AuthenticationService {
                                             user.getDisplayName(),
                                             user.getAvatarUrl(),
                                             false,
-                                            null))
+                                            null,
+                                            user.isAdministrator()))
                     .orElse(
                             new AuthenticatedUserResponse(
-                                    false, null, null, null, null, false, null));
+                                    false, null, null, null, null, false, null, false));
         }
 
-        return new AuthenticatedUserResponse(false, null, null, null, null, false, null);
+        return new AuthenticatedUserResponse(false, null, null, null, null, false, null, false);
     }
 
     private void establishSession(

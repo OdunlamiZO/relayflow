@@ -219,12 +219,12 @@ openssl rand -base64 32   # → RELAYFLOW_ENCRYPTION_KEY`}</code>
             </li>
             <li>
               Visit <code>https://&lt;RELAYFLOW_WEB_DOMAIN&gt;</code> and
-              complete the first admin signup.
+              complete the first administrator signup.
             </li>
             <li>
               Choose the LLM provider and model for each workspace in{" "}
-              <strong>Settings → Providers</strong> (workspace owners). To set a
-              default for every workspace instead, use Redis — changes take
+              <strong>Settings → Providers</strong> (workspace managers). To set
+              a default for every workspace instead, use Redis — changes take
               effect without a restart:
               <pre className="mt-2 overflow-auto rounded-lg bg-neutral-100 p-4 text-xs leading-5 text-neutral-700">
                 <code>{`docker compose --profile prod exec redis redis-cli SET platform:llm:provider OPENAI_COMPATIBLE   # or ANTHROPIC

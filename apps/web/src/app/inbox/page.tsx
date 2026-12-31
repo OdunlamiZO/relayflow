@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { Spinner } from "@/components/common/Spinner";
 import { InboxShell } from "@/components/inbox/InboxShell";
 import { CreateWorkspaceForm } from "@/components/workspace/CreateWorkspaceForm";
+import { NoWorkspaceMessage } from "@/components/workspace/NoWorkspaceMessage";
+import { serverAuthenticationApi } from "@/lib/server-authentication";
 import { serverMessagingApi } from "@/lib/server-messaging-api";
 
 export const metadata = {
@@ -40,5 +42,8 @@ export default async function InboxPage({ searchParams }: Props) {
     redirect(`/inbox?workspaceId=${workspaces[0].id}`);
   }
 
-  return <CreateWorkspaceForm />;
+  const { administrator } =
+    await serverAuthenticationApi.getAuthenticationStatus();
+
+  return administrator ? <CreateWorkspaceForm /> : <NoWorkspaceMessage />;
 }

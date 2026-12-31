@@ -292,7 +292,7 @@ export type WorkspacePermission =
   | "API_KEYS_WRITE"
   | "WEBHOOKS_WRITE"
   | "SECRETS_WRITE";
-export type WorkspaceRole = "OWNER" | "MEMBER";
+export type WorkspaceRole = "ADMINISTRATOR" | "MANAGER" | "MEMBER";
 export type InviteStatus = "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
 
 export type WorkspaceMember = {
@@ -304,11 +304,6 @@ export type WorkspaceMember = {
   role: WorkspaceRole;
   permissions: WorkspacePermission[];
   joinedAt: string;
-};
-
-export type InviteMemberRequest = {
-  email: string;
-  permissions: WorkspacePermission[];
 };
 
 export type UpdateMemberRequest = {
@@ -948,13 +943,6 @@ export class MessagingApiClient {
   listMembers(workspaceId: string) {
     return this.request<WorkspaceMember[]>(
       `/workspaces/${encodeURIComponent(workspaceId)}/members`
-    );
-  }
-
-  inviteMember(workspaceId: string, request: InviteMemberRequest) {
-    return this.request<WorkspaceMember>(
-      `/workspaces/${encodeURIComponent(workspaceId)}/members`,
-      { method: "POST", body: request }
     );
   }
 

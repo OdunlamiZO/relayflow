@@ -264,6 +264,7 @@ Every source file links to its section with a `// Docs: docs/codebase-components
   - [`AppHeader`](#appheader)
   - [`WorkspaceSwitcher`](#workspaceswitcher)
   - [`CreateWorkspaceForm`](#createworkspaceform)
+  - [`NoWorkspaceMessage`](#noworkspacemessage)
 - [Frontend Inbox Components](#frontend-inbox-components)
   - [`InboxShell`](#inboxshell)
   - [`ConversationList`](#conversationlist)
@@ -344,6 +345,7 @@ Every source file links to its section with a `// Docs: docs/codebase-components
   - [`authentication-api.ts`](#authentication-apits)
   - [`messaging-api.ts`](#messaging-apits)
   - [`server-authentication.ts`](#server-authenticationts)
+  - [`workspace-role.ts`](#workspace-rolets)
   - [`server-messaging-api.ts`](#server-messaging-apits)
   - [`error-message.ts`](#error-messagets)
   - [`proxy.ts`](#proxyts)
@@ -353,6 +355,7 @@ Every source file links to its section with a `// Docs: docs/codebase-components
 - [Frontend Tests](#frontend-tests)
   - [`page.test.tsx`](#pagetesttsx)
   - [`ConversationList.test.tsx`](#conversationlisttesttsx)
+  - [`MembersList.test.tsx`](#memberslisttesttsx)
   - [`WorkspaceSwitcher.test.tsx`](#workspaceswitchertesttsx)
   - [`messaging-api.test.ts`](#messaging-apitestts)
   - [`server-messaging-api.test.ts`](#server-messaging-apitestts)
@@ -479,7 +482,7 @@ We need it because the FEEL engine's Scala Jackson module is registered on that 
 
 Source: [`RateLimitFilter.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/security/RateLimitFilter.java)
 
-Redis-backed, fixed-window servlet filter in `io.odunlamizo.relayflow.security`, registered by `SecurityConfiguration` just after `RequestIdFilter`. Each private `RateLimitRule` pairs a path pattern with a bucket, limit, and window, and a `KeySource` decides whether requests are counted per client IP (`X-Forwarded-For`, else the remote address) or per API key (`X-Api-Key`, hashed). Rules cover login, 2FA and password reset; signup and bootstrap; `/public/v1/**`; and the Telegram and WhatsApp webhooks.
+Redis-backed, fixed-window servlet filter in `io.odunlamizo.relayflow.security`, registered by `SecurityConfiguration` just after `RequestIdFilter`. Rules match the decoded request path. Each private `RateLimitRule` pairs a path pattern with a bucket, limit, and window, and a `KeySource` decides whether requests are counted per client IP (`X-Forwarded-For`, else the remote address) or per API key (`X-Api-Key`, hashed). Rules cover login, 2FA and password reset; signup and bootstrap; `/public/v1/**`; and the Telegram and WhatsApp webhooks.
 
 A rejected request gets `429` with a `Retry-After` header. On `/public/v1` the body is a `RATE_LIMITED` problem written by `PublicApiProblemWriter`; everywhere else it's an `ErrorResponse`. Turned off with `RATE_LIMIT_ENABLED=false`.
 
@@ -508,7 +511,7 @@ Endpoints:
 
 - `me`: returns the current session user.
 - `bootstrapStatus`: returns whether this self-hosted instance has completed first-run setup (`userRepository.count() == 0`). Polled by the frontend to decide between `/setup`, `/login`, and `/inbox`.
-- `bootstrap`: one-time first-run endpoint that creates the initial admin account and workspace and establishes a session. Only succeeds while the instance has zero users; a second call returns `409`.
+- `bootstrap`: one-time first-run endpoint that creates the initial administrator account and workspace and establishes a session. Only succeeds while the instance has zero users; a second call returns `409`.
 - `signup`: creates an email/password account from an accepted invite token (see [Invite-Gated Signup](#workspaceinviteservice)) and establishes a session. There is no open public signup — an account can only be created by bootstrapping the instance or accepting a workspace invite.
 - `login`: authenticates credentials and either establishes a session or returns a 2FA challenge.
 - `login2FA`: verifies a TOTP code for a pending login challenge and establishes a session.
@@ -526,10 +529,10 @@ Business logic for authentication.
 Important methods:
 
 - `signup`: rejects if the email is already registered, creates the `User`/`UserPreferences`/`UserIdentity` rows, marks the email identity verified without a round-trip (the invite itself is the vouch — `WorkspaceInviteService.acceptInvite` already applies a case-insensitive email match and rejects revoked/expired invites), then calls `acceptInvite` to add the user to the invite's workspace. The whole method is `@Transactional`, so a bad/expired/mismatched invite token rolls back the user rows created above.
-- `bootstrap`: guarded by `userRepository.count() == 0` (throws `409` otherwise). Creates the admin `User`/`UserPreferences`/`UserIdentity`, marks the identity verified for the same reason as signup (no mail server is guaranteed to be configured yet on a fresh instance), creates the first workspace via `WorkspaceService.createWorkspace`, and establishes a session.
+- `bootstrap`: guarded by `userRepository.count() == 0` (throws `409` otherwise). Creates the administrator's `User`/`UserPreferences`/`UserIdentity`, marks the identity verified for the same reason as signup (no mail server is guaranteed to be configured yet on a fresh instance), creates the first workspace via `WorkspaceService.createWorkspace`, and establishes a session.
 - `getInstanceStatus`: read-only check of `userRepository.count() > 0`, backing `bootstrapStatus`.
 - `login`: authenticates through Spring Security and returns user profile state or a short-lived 2FA challenge (issued by [`TwoFactorChallengeService`](#twofactorchallengeservice)).
-- `login2FA`: verifies the TOTP challenge and establishes a session. Google logins with 2FA turned on finish here too.
+- `login2FA`: verifies the TOTP challenge and establishes a session. Each challenge accepts five attempts, counted even when the code is rejected; after that the user logs in again. Google logins with 2FA turned on finish here too.
 - `getCurrentUser`: normalizes OAuth and email principals into `AuthenticatedUserResponse`.
 - `establishSession`: writes an authenticated security context into the session.
 - `establishSessionForUser`: creates a session without requiring plaintext password after signup, instance bootstrap, or 2FA completion.
@@ -579,6 +582,7 @@ Source: [`TwoFactorChallengeService.java`](../apps/api/src/main/java/io/odunlami
 
 - `hasTwoFactorEnabled(user)`: whether the user has an enabled TOTP method.
 - `issueChallenge(user)`: saves a `TwoFactorChallenge` that expires after five minutes and returns its token.
+- `recordAttempt(challenge)`: counts a code attempt, and returns `false` once the challenge has used all five.
 
 We need it so password login and Google login issue 2FA challenges the same way.
 
@@ -590,10 +594,10 @@ Source: [`PasswordResetService.java`](../apps/api/src/main/java/io/odunlamizo/re
 
 Important methods:
 
-- `issueForUser(userId)`: creates a `PasswordResetToken` and emails a `{webBaseUrl}/reset-password/{token}` link to the user's address. Throws `400` if the user has no `EMAIL` identity (e.g. a Google-only account — nothing to reset). Shared by both callers: `ProfileService.requestPasswordReset` (self-service) and `WorkspaceService.generatePasswordResetForMember` (owner-on-behalf-of-a-member), so the shape can't drift between them.
+- `issueForUser(userId)`: creates a `PasswordResetToken` and emails a `{webBaseUrl}/reset-password/{token}` link to the user's address. Throws `400` if the user has no `EMAIL` identity (e.g. a Google-only account — nothing to reset). Shared by both callers: `ProfileService.requestPasswordReset` (self-service) and `WorkspaceService.generatePasswordResetForMember` (administrator-on-behalf-of-a-member), so the shape can't drift between them.
 - `resetPassword(token, newPassword)`: validates the token (`PasswordResetToken.isValid()` — exists, unused, unexpired), sets the new BCrypt-encoded credential on the `EMAIL` identity, and marks the token used.
 
-We need it as the single place password-setting logic lives, since it's reached from two different permission contexts (self, and workspace owner).
+We need it as the single place password-setting logic lives, since it's reached from two different permission contexts (self, and a workspace manager).
 
 ### `PasswordResetToken`
 
@@ -670,6 +674,7 @@ Important fields:
 - `id`: UUID primary key.
 - `email`: login identifier. `setEmail` trims and lowercases it, and the database keeps it unique regardless of case (`V16__case_insensitive_user_email.sql`).
 - `displayName`, `avatarUrl`: profile fields.
+- `administrator`: true for the one user who runs the instance and every workspace (`V19__administrator.sql`).
 - `createdAt`, `updatedAt`, `deletedAt`: lifecycle fields (soft delete via `deletedAt`).
 
 We need it as the durable person/account anchor for workspaces and workspace membership. Login methods, preferences, and MFA are now satellite tables.
@@ -726,6 +731,7 @@ Important fields:
 - `user`
 - `token`
 - `expiresAt`
+- `attempts`
 
 We need it so password verification and OTP verification can happen as two separate HTTP requests.
 
@@ -761,8 +767,8 @@ Source:
 
 - `SignupRequest`: name, email, password, and the required `inviteToken` — signup cannot happen without an accepted invite.
 - `SignupResponse`: authenticated state, user ID, email, display name, and the workspace ID the invite granted access to.
-- `BootstrapRequest`: admin name, email, password, and initial workspace name for first-run instance setup.
-- `BootstrapResponse`: same shape as `SignupResponse`, returned after the admin account and workspace are created.
+- `BootstrapRequest`: administrator name, email, password, and initial workspace name for first-run instance setup.
+- `BootstrapResponse`: same shape as `SignupResponse`, returned after the administrator account and workspace are created.
 - `InstanceStatusResponse`: `bootstrapped` flag — whether `POST /auth/bootstrap` has already been used on this instance.
 - `LoginRequest`: email and password.
 - `Login2FARequest`: 2FA challenge token and OTP.
@@ -793,7 +799,7 @@ Source: [`UserRepository.java`](../apps/api/src/main/java/io/odunlamizo/relayflo
 
 Spring Data repository for `User`. Also backs `AuthenticationService.getInstanceStatus`/`bootstrap` via `count()`.
 
-Important queries include `findByEmail`, which matches regardless of case.
+Important queries include `findByEmail`, which matches regardless of case, `lockAdministrator`, and `revokeAdministratorRole`/`grantAdministratorRole` for transfers.
 
 We need it to keep persistence access declarative and testable.
 
@@ -972,8 +978,8 @@ Important methods:
 
 - `listWorkspaces`, `createWorkspace`
 - `updateWorkspace`, `updateContactFieldDefinitions`
-- `listMembers`, `inviteMember`, `updateMember`, `removeMember`, `generatePasswordResetForMember` — owner-only
-- `transferOwnership`
+- `listMembers`, `updateMember`, `removeMember`, `generatePasswordResetForMember` — manager-only
+- `transferAdministrator` — administrator only
 
 We need it as the REST boundary for workspace settings and team management.
 
@@ -985,10 +991,11 @@ Business service for workspace and membership persistence.
 
 Important methods:
 
-- `createWorkspace`: creates a workspace and owner membership. Used both by `AuthenticationService.bootstrap` (first-run instance setup) and by the authenticated "create another workspace" flow.
+- `createWorkspace`: creates a workspace and administrator membership, or throws `403` if the user isn't the administrator. Locks the administrator's row so a transfer can't run at the same time. Used both by `AuthenticationService.bootstrap` (first-run instance setup) and by the authenticated "create another workspace" flow.
 - `listWorkspaces`: lists workspaces by membership. Also used by `SseController` to check that a subscriber is a member of the workspace it's connecting to.
 - `updateContactFieldDefinitions`: validates no key collides with a `ReservedContactField` key, then replaces `Workspace.contactFieldDefinitions`.
-- `listWorkspaceMembers`, `inviteWorkspaceMember`, `updateWorkspaceMember`, `removeWorkspaceMember`, `transferOwnership`: owner/member management with single-owner safeguards.
+- `listWorkspaceMembers`, `updateWorkspaceMember`, `removeWorkspaceMember`: member management that never adds, changes or removes the administrator. Only the administrator can add, change or remove managers.
+- `transferAdministrator`: makes another user the administrator, with that role in every workspace, adding them where needed. The previous administrator stays as a manager.
 - `generatePasswordResetForMember`: resolves `WorkspaceMember` → `userId`, then delegates to `PasswordResetService.issueForUser` — the same issuing path a member's own self-service request uses.
 - `deleteWorkspace`: removes all workspace-owned data — reaches into `channel`/`contact`/`messaging`/`workflow`/`agent` repositories directly for the cascade, since those domains don't expose their own bulk-delete-by-workspace service method.
 - `getWorkspace`: looks up a workspace by ID or throws `ResourceNotFoundException`. Called by `ChannelAccountService`, `ContactService`, and `MessagingService` to validate a workspace exists before scoping a query to it — the one piece of cross-domain API `workspace` exposes to the other three.
@@ -1007,16 +1014,16 @@ We need it to isolate the API response shape from the persistence entity shape.
 
 Source: [`WorkspaceAuthorizationService.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/WorkspaceAuthorizationService.java)
 
-Service that resolves the authenticated user's workspace membership and checks owner or granular permissions. Used by every controller across `workspace`, `channel`, `contact`, and `messaging` that needs to authorize a workspace-scoped request.
+Service that resolves the authenticated user's workspace membership and checks for managers or granular permissions. Used by every controller across `workspace`, `channel`, `contact`, and `messaging` that needs to authorize a workspace-scoped request.
 
 Important methods:
 
 - `assertMember`: any workspace member can proceed.
-- `assertOwner`: only owners can proceed.
-- `getUser`: resolves the authenticated user ID for ownership-transfer checks.
-- `assertPermission`: owners bypass checks; members need the requested `WorkspacePermission`.
+- `assertManager`: only managers and the administrator can proceed.
+- `getUser`: resolves the authenticated user ID to check who is making the request.
+- `assertPermission`: managers and the administrator bypass checks; members need the requested `WorkspacePermission`.
 
-We need it so mutating workspace-scoped endpoints can enforce ownership and delegated access.
+We need it so mutating workspace-scoped endpoints can enforce roles and delegated access.
 
 ### `ApiKeyService`
 
@@ -1077,7 +1084,7 @@ Creates, lists, revokes, previews, and accepts workspace invites.
 Important behaviors:
 
 - stores expiring invite tokens.
-- carries a permission set into accepted membership.
+- carries a permission set into accepted membership, restoring the membership of someone who was removed.
 - `acceptInvite(token, userId)`: idempotent on `ACCEPTED` (returns the workspace ID so the caller can redirect), throws `410 GONE` on `REVOKED`/`EXPIRED`, and requires a case-insensitive match between the accepting user's email and the invite's email (`403` otherwise).
 - `hasPendingInvite(email)` / `acceptPendingInvites(user)`: used by [`OAuth2UserProvisioningService`](#oauth2userprovisioningservice) to let an invited person create their account with Google and join every workspace that invited them.
 
@@ -1099,7 +1106,7 @@ Endpoints:
 - `previewInvite`
 - `acceptInvite`
 
-We need it for both owner invite management and the public invite acceptance flow.
+We need it for both invite management by managers and the public invite acceptance flow.
 
 ## Workspace Domain Entities And Enums
 
@@ -1158,23 +1165,23 @@ Important fields:
 - `permissions`
 - `joinedAt`
 
-We need it for ownership, ownership transfer, and granular workspace authorization.
+We need it for roles and granular workspace authorization.
 
 ### `WorkspaceRole`
 
 Source: [`WorkspaceRole.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/domain/WorkspaceRole.java)
 
-Enum for workspace roles: owner and member.
+Enum for workspace roles: administrator, manager and member. A workspace can have any number of managers; `canManageWorkspace()` is true for them and the administrator.
 
-There is exactly one owner per workspace. Direct owner promotion/demotion is blocked in member updates; ownership moves through the transfer-ownership endpoint.
+The administrator (`User.administrator`) has that role in every workspace. Member updates can't change it; the role moves for the whole instance through `PUT /administrator`.
 
-We need it so membership can become permission-aware while preserving a single workspace owner.
+We need it so membership can become permission-aware while preserving a single administrator.
 
 ### `WorkspacePermission`
 
 Source: [`WorkspacePermission.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/domain/WorkspacePermission.java)
 
-Enum of granular permissions for non-owner workspace members.
+Enum of granular permissions for workspace members who aren't managers.
 
 Values:
 
@@ -1190,7 +1197,7 @@ Values:
 - `WEBHOOKS_WRITE`
 - `SECRETS_WRITE`
 
-We need it to delegate specific capabilities without making every teammate an owner.
+We need it to delegate specific capabilities without making every teammate a manager.
 
 ### `WorkspaceInvite`
 
@@ -1278,7 +1285,6 @@ Source:
 - [`CreateApiKeyResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateApiKeyResponse.java)
 - [`CreateInviteRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateInviteRequest.java)
 - [`CreateWorkspaceRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/CreateWorkspaceRequest.java)
-- [`InviteMemberRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/InviteMemberRequest.java)
 - [`InvitePreviewResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/InvitePreviewResponse.java)
 - [`SaveSecretRequest.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/SaveSecretRequest.java)
 - [`SecretResponse.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/workspace/dto/SecretResponse.java)
@@ -1293,7 +1299,7 @@ Source:
 
 - `CreateWorkspaceRequest`, `UpdateWorkspaceRequest`, `WorkspaceResponse`
 - `UpdateContactFieldDefinitionsRequest`
-- `InviteMemberRequest`, `UpdateMemberRequest`, `WorkspaceMemberResponse`
+- `UpdateMemberRequest`, `WorkspaceMemberResponse`
 - `CreateInviteRequest`, `WorkspaceInviteResponse`, `InvitePreviewResponse`, `InviteAcceptedResponse` (nested in `WorkspaceInviteController`: the joined `workspaceId`)
 - `UpdateContactAccessRequest` (`contactAccess` and an optional default `phoneRegion` for local numbers), `UpdateContactTagDefinitionsRequest` (the full list of tag definitions; null becomes empty)
 - `CreateApiKeyRequest`, `ApiKeyResponse`, `CreateApiKeyResponse`
@@ -1432,7 +1438,7 @@ HTTP controller for contact and external identity routes.
 Important methods:
 
 - `listContacts`, `createContact`, `getContact`, `mergeContacts`, `deleteContact`
-- `updateContactCustomFields` — requires `CONTACT_FIELDS_WRITE` permission or owner role
+- `updateContactCustomFields` — requires `CONTACT_FIELDS_WRITE` permission or manager role
 - `createExternalIdentity`
 
 `listContacts`, `createContact`, `getContact`, and `createExternalIdentity` require workspace membership (`assertMember`).
@@ -1457,7 +1463,7 @@ Decides who can message a workspace (`Workspace.contactAccess`: `ALL` or `WHITEL
 - `addToWhitelist`: normalizes every number, rejects the batch (400) if any is invalid, and skips ones already listed.
 - `updateSettings`: sets the mode and default country, which must be a supported two-letter code.
 
-`ContactAccessController` exposes these to owners under `/workspaces/{id}/contact-access` and `/workspaces/{id}/whitelist`. `PhoneNumberNormalizer` does the E.164 conversion with libphonenumber; bare digits and a `00` prefix are read as international.
+`ContactAccessController` exposes these to managers under `/workspaces/{id}/contact-access` and `/workspaces/{id}/whitelist`. `PhoneNumberNormalizer` does the E.164 conversion with libphonenumber; bare digits and a `00` prefix are read as international.
 
 We need it so a workspace can limit its channels to known people.
 
@@ -1510,9 +1516,9 @@ We need it because `displayName` is otherwise whatever the channel reported at c
 
 Source: [`ContactAccessController.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/contact/ContactAccessController.java)
 
-Owner-only endpoints for a workspace's sender policy: `PUT /workspaces/{workspaceId}/contact-access` sets `ALL` or `WHITELIST` (with an optional default region), and `GET`/`POST`/`DELETE /workspaces/{workspaceId}/whitelist[/{entryId}]` list, add, and remove whitelisted numbers. Delegates to `ContactAccessService`.
+Manager-only endpoints for a workspace's sender policy: `PUT /workspaces/{workspaceId}/contact-access` sets `ALL` or `WHITELIST` (with an optional default region), and `GET`/`POST`/`DELETE /workspaces/{workspaceId}/whitelist[/{entryId}]` list, add, and remove whitelisted numbers. Delegates to `ContactAccessService`.
 
-We need it so owners can manage who can message the workspace from settings.
+We need it so managers can manage who can message the workspace from settings.
 
 ### `PhoneNumberNormalizer`
 
@@ -1644,7 +1650,8 @@ Business service for conversation and message persistence.
 Important methods:
 
 - `createExternalIdentity`, `createConversation`
-- `listConversations`, `getConversation`, `listMessages`
+- `listConversations`: a workspace's conversations, filtered by contact, channel account, or both.
+- `getConversation`, `listMessages`
 - `updateConversationStatus`: closing unassigns the conversation, cancels its `RUNNING`/`WAITING` workflow runs (`CANCELLED`, "Stopped because the conversation was closed"), and clears `lockedByWorkflow`.
 - `createMessage`: reopens a closed conversation unless called with `reopenIfClosed = false`, stores messages, updates conversation timestamps, emits SSE events, and publishes outbound delivery events. Also auto-assigns an unassigned conversation to the first agent who replies, and clears `Conversation.escalatedAt`/`escalationReason`/`escalationType` on that same first human (`MessageSenderType.AGENT`) outbound reply.
 
@@ -1902,7 +1909,7 @@ We need it to notify external systems when RelayFlow creates important records.
 
 Source: [`WebhookController.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/webhook/WebhookController.java)
 
-REST controller at `/workspaces/{workspaceId}/webhooks` for a workspace's webhooks. All endpoints require `WEBHOOKS_WRITE` permission or owner role, including the list read — webhook URLs are treated as sensitive, unlike most other list endpoints.
+REST controller at `/workspaces/{workspaceId}/webhooks` for a workspace's webhooks. All endpoints require `WEBHOOKS_WRITE` permission or manager role, including the list read — webhook URLs are treated as sensitive, unlike most other list endpoints.
 
 Endpoints:
 
@@ -3072,10 +3079,10 @@ Source:
 - [`apps/web/src/app/setup/layout.tsx`](../apps/web/src/app/setup/layout.tsx)
 - [`apps/web/src/app/setup/page.tsx`](../apps/web/src/app/setup/page.tsx)
 
-- `setup/layout.tsx`: calls `redirectIfBootstrapped()` (redirects to `/login` if the instance already has an admin account), then renders the RelayFlow-branded card shell.
-- `setup/page.tsx`: first-run instance bootstrap form — admin name, email, password, and initial workspace name — submitted via `useBootstrap`. On success, routes to `/inbox`. This screen can only ever run once per instance; see [Instance Bootstrap](#authenticationcontroller).
+- `setup/layout.tsx`: calls `redirectIfBootstrapped()` (redirects to `/login` if the instance already has an administrator account), then renders the RelayFlow-branded card shell.
+- `setup/page.tsx`: first-run instance bootstrap form — administrator name, email, password, and initial workspace name — submitted via `useBootstrap`. On success, routes to `/inbox`. This screen can only ever run once per instance; see [Instance Bootstrap](#authenticationcontroller).
 
-We need it so a freshly deployed self-hosted instance can create its first admin account without any pre-seeded credentials or an email round-trip.
+We need it so a freshly deployed self-hosted instance can create its first administrator account without any pre-seeded credentials or an email round-trip.
 
 ### Inbox Pages
 
@@ -3085,7 +3092,7 @@ Source:
 - [`apps/web/src/app/inbox/page.tsx`](../apps/web/src/app/inbox/page.tsx)
 
 - `inbox/layout.tsx`: inbox route shell.
-- `inbox/page.tsx`: server component that resolves workspace ID and renders `InboxShell`. With no `workspaceId`, it redirects to the first workspace from `serverMessagingApi.listWorkspaces()`, or renders `CreateWorkspaceForm` when there are none.
+- `inbox/page.tsx`: server component that resolves workspace ID and renders `InboxShell`. With no `workspaceId`, it redirects to the first workspace from `serverMessagingApi.listWorkspaces()`, or, when there are none, renders `CreateWorkspaceForm` for the administrator and `NoWorkspaceMessage` for anyone else.
 - `SearchParams`, `Props`: route helper types.
 
 We need these to protect and bootstrap the inbox view.
@@ -3139,7 +3146,7 @@ Source:
 - `reset-password/[token]/page.tsx`: server component; renders the RelayFlow-branded card shell (same layout as `/setup`/`/login`) around `ResetPasswordForm`. Unlike `/setup`/`/login`, this route has no auth-state redirect — it must stay reachable whether the visitor is logged out, or logged into a different account than the one being reset.
 - `reset-password/[token]/ResetPasswordForm.tsx`: client component. New/confirm password fields with client-side match validation (mirrors the removed self-service change-password form), submits via `useResetPassword`. No preview/validation step before rendering the form — an invalid or expired token only surfaces as an inline error on submit, from the `400`/`404` `PasswordResetService.resetPassword` returns. On success, replaces the form with a confirmation and a link to `/login`.
 
-We need it as the one place a password is ever actually set after signup — reached both from a self-requested link and one a workspace owner generates for a member.
+We need it as the one place a password is ever actually set after signup — reached both from a self-requested link and one a manager generates for a member.
 
 ### Profile Pages
 
@@ -3267,7 +3274,7 @@ We need it because workflow configuration panels use many controlled select inpu
 
 Source: [`apps/web/src/components/invite/InviteStatusMessage.tsx`](../apps/web/src/components/invite/InviteStatusMessage.tsx)
 
-Card shown instead of the accept or signup form when an invite is `ACCEPTED` (with a link to the inbox), `EXPIRED`, or `REVOKED` (both ask the owner for a new invite). Used by `invite/page.tsx` and the signup page.
+Card shown instead of the accept or signup form when an invite is `ACCEPTED` (with a link to the inbox), `EXPIRED`, or `REVOKED` (both say to ask a workspace manager for a new invite). Used by `invite/page.tsx` and the signup page.
 
 We need it so both entry points explain a dead invite the same way.
 
@@ -3332,7 +3339,7 @@ Top bar shared by every protected route layout: the RelayFlow logo, then `Header
 
 Source: [`apps/web/src/components/workspace/WorkspaceSwitcher.tsx`](../apps/web/src/components/workspace/WorkspaceSwitcher.tsx)
 
-Dropdown in `AppHeader` for switching workspaces and creating a new workspace inline. Switching keeps the current section via `workspaceUrl(pathname, workspaceId, hash)`: inbox, contacts, workflows, and settings (with its `#section`) stay put; a specific workflow goes to the workflow list; anything else goes to the inbox. A newly created workspace opens in its inbox.
+Dropdown in `AppHeader` for switching workspaces and, for the administrator, creating a new workspace inline. Switching keeps the current section via `workspaceUrl(pathname, workspaceId, hash)`: inbox, contacts, workflows, and settings (with its `#section`) stay put; a specific workflow goes to the workflow list; anything else goes to the inbox. A newly created workspace opens in its inbox.
 
 Important functions:
 
@@ -3349,7 +3356,7 @@ Important refs/state:
 - `showCreate`
 - `newName`
 
-We need it because users may belong to or create multiple workspaces.
+We need it because users may belong to multiple workspaces.
 
 ### `CreateWorkspaceForm`
 
@@ -3357,7 +3364,15 @@ Source: [`apps/web/src/components/workspace/CreateWorkspaceForm.tsx`](../apps/we
 
 Standalone workspace creation form.
 
-We need it for first-run states where authenticated users have no workspace yet.
+We need it for when the administrator has no workspace yet.
+
+### `NoWorkspaceMessage`
+
+Source: [`apps/web/src/components/workspace/NoWorkspaceMessage.tsx`](../apps/web/src/components/workspace/NoWorkspaceMessage.tsx)
+
+Tells a user with no workspace to ask a workspace manager for an invite.
+
+We need it because only the administrator can create workspaces.
 
 ## Frontend Inbox Components
 
@@ -3499,7 +3514,7 @@ Important helpers/constants:
 - `formatDateFull`
 - `contactInitial`
 - Each connected-channel list item shows the specific `ChannelAccount`'s name (`useChannelAccounts`, matched via `identity.channelAccountId`) above the `@username`/`ID:` lines, alongside the provider badge — this is what actually differentiates two channel accounts of the same provider (e.g. two separate Telegram bots), which the provider badge alone can't.
-- `ContactCustomFieldsSection`: lists reserved fields (`RESERVED_CONTACT_FIELD_KEYS`) and the workspace's defined `contactFieldDefinitions` together as one field list. Always viewable; editable only when the current member has `CONTACT_FIELDS_WRITE` (or is owner) — a member without it sees the same rows read-only, with "Not set" for an empty value, rather than the section being hidden. Keyed by `contact.id` on the parent so switching contacts remounts fresh local edit state instead of needing a sync effect. Its Save button is right-aligned.
+- `ContactCustomFieldsSection`: lists reserved fields (`RESERVED_CONTACT_FIELD_KEYS`) and the workspace's defined `contactFieldDefinitions` together as one field list. Always viewable; editable only when the current member has `CONTACT_FIELDS_WRITE` (or is a manager) — a member without it sees the same rows read-only, with "Not set" for an empty value, rather than the section being hidden. Keyed by `contact.id` on the parent so switching contacts remounts fresh local edit state instead of needing a sync effect. Its Save button is right-aligned.
 
 `ContactTagEditor` sits in the identity block, under the contact's name and added date.
 
@@ -3586,7 +3601,7 @@ Source: [`apps/web/src/components/settings/SettingsShell.tsx`](../apps/web/src/c
 
 Settings page layout with `WorkspaceNav`, a responsive settings subnav (horizontal tab strip on mobile/tablet, vertical sidebar on desktop), and general, channel, member, AI agent, knowledge source, integration, hooks, and providers sections. One section shows at a time, chosen by the URL hash (`#general`, `#hooks`, …) so reloads, shared links, and back/forward keep the section; with no or an unavailable hash, the first permitted section shows. Inactive sections stay mounted but hidden, so unsaved edits survive switching, and switching resets the content scroll.
 
-Section visibility is permission-gated: `General` (workspace name, contact fields and tags, contact access) and `Channels` require ownership or the relevant granular permission; `AI Agent` and `Knowledge sources` require `AI_AGENT_WRITE`; `Integrations` requires `API_KEYS_WRITE`, `WEBHOOKS_WRITE`, or `SECRETS_WRITE`; `Hooks` requires `WORKFLOWS_WRITE`; `Providers` requires ownership; `Members` is always shown.
+Section visibility is permission-gated: `General` (workspace name, contact fields and tags, contact access) and `Channels` require the manager role or the relevant granular permission; `AI Agent` and `Knowledge sources` require `AI_AGENT_WRITE`; `Integrations` requires `API_KEYS_WRITE`, `WEBHOOKS_WRITE`, or `SECRETS_WRITE`; `Hooks` requires `WORKFLOWS_WRITE`; `Providers` requires the manager role; `Members` is always shown.
 
 The AI Agent, Integrations, and Hooks sections are wrapped in `DesktopOnly`, so phones see a message there while the other sections stay usable.
 
@@ -3623,12 +3638,13 @@ Important capabilities:
 - invite a member with selected permissions.
 - update member permissions.
 - remove members.
-- generate a password reset link for a member (owner-only, `password` icon button next to Edit permissions/Remove — gated the same way, `viewerIsOwner && !isOwner`) via `useGenerateMemberPasswordReset`.
+- change a member's role between manager and member (administrator only); managers can edit and remove members but not other managers.
+- generate a password reset link for a member (manager-only, `password` icon button next to Edit permissions/Remove — gated the same way, `viewerCanManage && !isAdministrator`) via `useGenerateMemberPasswordReset`.
 - list and revoke pending invites.
 
-`PERMISSION_GROUPS` is the actual grantable-permission checklist shown for both inviting and editing a member (`ALL_PERMISSION_LABELS` is a separate flat map used only for the collapsed pill display) — every `WorkspacePermission` value must have an entry here or an owner has no UI control to grant it, even if the backend already checks for it.
+`PERMISSION_GROUPS` is the actual grantable-permission checklist shown for both inviting and editing a member (`ALL_PERMISSION_LABELS` is a separate flat map used only for the collapsed pill display) — every `WorkspacePermission` value must have an entry here or a manager has no UI control to grant it, even if the backend already checks for it.
 
-We need it so owners can control who can operate the workspace.
+We need it so managers can control who can operate the workspace.
 
 ### `IntegrationsPanel`
 
@@ -3656,7 +3672,7 @@ We need it so a workspace can manage the credentials its workflows and knowledge
 
 Source: [`apps/web/src/components/settings/HooksPanel.tsx`](../apps/web/src/components/settings/HooksPanel.tsx)
 
-Settings section (`#hooks`, shown to owners and members with `WORKFLOWS_WRITE`) for hooks.
+Settings section (`#hooks`, shown to managers and members with `WORKFLOWS_WRITE`) for hooks.
 
 Important behavior:
 
@@ -3668,7 +3684,7 @@ Important behavior:
 
 Source: [`apps/web/src/components/settings/KnowledgeSourcesPanel.tsx`](../apps/web/src/components/settings/KnowledgeSourcesPanel.tsx)
 
-Settings section (`#knowledge-sources`, shown to owners and members with `AI_AGENT_WRITE`) for the workspace's knowledge sources (`useKnowledgeSources`). Lists each source's name, URL, and how often it's fetched, with Edit and Delete.
+Settings section (`#knowledge-sources`, shown to managers and members with `AI_AGENT_WRITE`) for the workspace's knowledge sources (`useKnowledgeSources`). Lists each source's name, URL, and how often it's fetched, with Edit and Delete.
 
 Important behavior:
 
@@ -3715,10 +3731,10 @@ Source:
 
 Settings home for basic workspace-level configuration.
 
-- Workspace rename: owner-only. Tracks a local `edited` override over the fetched workspace name so the input stays controlled while typing, and disables the save button until the trimmed value differs from the persisted name. Uses `useWorkspace` and `useUpdateWorkspace`.
-- Contact fields: defines the workspace's custom contact field schema (key/label/description). Visible to every member (read-only list, including the six reserved fields shown plainly alongside custom ones with no "Reserved" badge or callout — just what each field is, not how/whether it's auto-filled); the add/edit/remove form only renders for a member with `CONTACT_FIELDS_WRITE` or owner role. Blocks saving (and flags inline) if a key collides with a reserved key, via `isReservedContactFieldKey` — a case-insensitive check on both sides, since a reserved key like `displayName` isn't all-lowercase.
+- Workspace rename: manager-only. Tracks a local `edited` override over the fetched workspace name so the input stays controlled while typing, and disables the save button until the trimmed value differs from the persisted name. Uses `useWorkspace` and `useUpdateWorkspace`.
+- Contact fields: defines the workspace's custom contact field schema (key/label/description). Visible to every member (read-only list, including the six reserved fields shown plainly alongside custom ones with no "Reserved" badge or callout — just what each field is, not how/whether it's auto-filled); the add/edit/remove form only renders for a member with `CONTACT_FIELDS_WRITE` or manager role. Blocks saving (and flags inline) if a key collides with a reserved key, via `isReservedContactFieldKey` — a case-insensitive check on both sides, since a reserved key like `displayName` isn't all-lowercase.
 - Contact tags (`ContactTagsSection`): each tag shows as a card (label, key, value pills). With `CONTACT_FIELDS_WRITE`, edit opens `ContactTagForm` in place of the card (key, comma-separated values, a colour per value from swatches) with its own Cancel/Save, one tag at a time; "Add tag" opens an empty form; delete asks in a `ConfirmModal` and saves immediately. Each save sends the full list, and drops colours for values no longer listed.
-- Contact access (`ContactAccessSection`, owner-only): a two-option toggle picks who can message and saves immediately; turning on the whitelist while it's empty asks for confirmation first. The whitelist only shows in whitelist mode: a single input adds one or more comma-separated numbers, a default-country `Select` (country names from `countryOptions` in `lib/countries.ts`, built with `Intl.DisplayNames`) saves on change, and the list removes a number after a `ConfirmModal`, with a search box once it passes 10 entries.
+- Contact access (`ContactAccessSection`, manager-only): a two-option toggle picks who can message and saves immediately; turning on the whitelist while it's empty asks for confirmation first. The whitelist only shows in whitelist mode: a single input adds one or more comma-separated numbers, a default-country `Select` (country names from `countryOptions` in `lib/countries.ts`, built with `Intl.DisplayNames`) saves on change, and the list removes a number after a `ConfirmModal`, with a search box once it passes 10 entries.
 
 We need it as the settings home for basic workspace-level configuration that doesn't belong under channels, members, or integrations.
 
@@ -3726,9 +3742,9 @@ We need it as the settings home for basic workspace-level configuration that doe
 
 Source: [`apps/web/src/components/settings/ProvidersPanel.tsx`](../apps/web/src/components/settings/ProvidersPanel.tsx)
 
-Owner-only settings panel under `#providers` in `SettingsShell`. Shows a section each for the chat model, transcription, and storage plugins, from `useProviderSettings`. Each section has a row of pills: "Instance default (…)" (null, naming the plugin the instance would use, or "none"), one per installed plugin, marked `(not configured)` when it reports a `configurationProblem`, and a `(not installed)` pill when the saved choice has no plugin. A warning explains what won't work when no plugin of that type is installed, none is chosen, the chosen one isn't configured, or it has no model. The chat model and transcription sections also have a model field for the plugin in effect; its placeholder is the instance's model, or "Required". One Save button sends everything through `useUpdateProviderSettings`, and is disabled until something changes.
+Manager-only settings panel under `#providers` in `SettingsShell`. Shows a section each for the chat model, transcription, and storage plugins, from `useProviderSettings`. Each section has a row of pills: "Instance default (…)" (null, naming the plugin the instance would use, or "none"), one per installed plugin, marked `(not configured)` when it reports a `configurationProblem`, and a `(not installed)` pill when the saved choice has no plugin. A warning explains what won't work when no plugin of that type is installed, none is chosen, the chosen one isn't configured, or it has no model. The chat model and transcription sections also have a model field for the plugin in effect; its placeholder is the instance's model, or "Required". One Save button sends everything through `useUpdateProviderSettings`, and is disabled until something changes.
 
-We need it so a workspace owner can choose the workspace's plugins and models without server access.
+We need it so managers can choose the workspace's plugins and models without server access.
 
 ### `ProvidersPanel.test.tsx`
 
@@ -3754,7 +3770,7 @@ Important behavior:
 
 - `WebhookForm` renders the selected webhook's fields (create form when `webhook` is `null`, edit form otherwise) — URL, enabled toggle, subscribed events, secret rotation, and deletion. It's remounted via a `key` on the tab/create identity, so its local form state is always fresh when switching tabs, not stale from the previously selected webhook.
 - Cancel (in the new-webhook form) only renders when `onCancel` is passed — omitted when the workspace has zero webhooks yet, since there's nothing to cancel back to.
-- Save button always reads "Save" (not "Create webhook" vs "Save changes"), and is disabled whenever the form's `url`/`enabled`/`events` match the currently-saved webhook (or the defaults, for a not-yet-created one) — same `isUnchanged`-gates-the-submit-button pattern as `AiAgentPanel`. A new webhook defaults `enabled` to `false`, not `true` — creating one shouldn't start delivering events until the owner explicitly turns it on.
+- Save button always reads "Save" (not "Create webhook" vs "Save changes"), and is disabled whenever the form's `url`/`enabled`/`events` match the currently-saved webhook (or the defaults, for a not-yet-created one) — same `isUnchanged`-gates-the-submit-button pattern as `AiAgentPanel`. A new webhook defaults `enabled` to `false`, not `true` — creating one shouldn't start delivering events until the administrator explicitly turns it on.
 - `revealedSecret` is lifted to the parent panel (not owned by `WebhookForm`) since a form remounts on tab switch/create/delete, which would otherwise wipe it. Renders `WebhookSecretModal` to show a newly-generated or newly-rotated secret — the one place a plaintext secret is ever shown, and only once.
 
 We need it to configure outbound workspace webhooks safely.
@@ -3765,7 +3781,7 @@ Source: [`apps/web/src/components/settings/WebhookSecretModal.tsx`](../apps/web/
 
 Modal that reveals a webhook secret in plaintext exactly once, with a copy button — used for both webhook creation (`generatedSecret` from the save response) and secret rotation (`secret` from `useRotateWebhookSecret`).
 
-We need it so a workspace owner can retrieve a webhook secret exactly once, at the moment it's generated or rotated — RelayFlow never stores or displays it again afterward.
+We need it so managers can retrieve a webhook secret exactly once, at the moment it's generated or rotated — RelayFlow never stores or displays it again afterward.
 
 ## Frontend Workflow Builder Components
 
@@ -4134,7 +4150,6 @@ Source:
 - [`apps/web/src/hooks/use-create-workspace.ts`](../apps/web/src/hooks/use-create-workspace.ts)
 - [`apps/web/src/hooks/use-current-member.ts`](../apps/web/src/hooks/use-current-member.ts)
 - [`apps/web/src/hooks/use-generate-member-password-reset.ts`](../apps/web/src/hooks/use-generate-member-password-reset.ts)
-- [`apps/web/src/hooks/use-invite-member.ts`](../apps/web/src/hooks/use-invite-member.ts)
 - [`apps/web/src/hooks/use-invite-preview.ts`](../apps/web/src/hooks/use-invite-preview.ts)
 - [`apps/web/src/hooks/use-remove-from-whitelist.ts`](../apps/web/src/hooks/use-remove-from-whitelist.ts)
 - [`apps/web/src/hooks/use-remove-member.ts`](../apps/web/src/hooks/use-remove-member.ts)
@@ -4161,9 +4176,9 @@ Source:
 - `useWorkspaceMembers`: fetches workspace members.
 - `useUpdateMember`: updates member role/permissions.
 - `useRemoveMember`: removes a member.
-- `useGenerateMemberPasswordReset`: owner action — emails a member a password reset link; success/error surfaced via toast.
+- `useGenerateMemberPasswordReset`: manager action — emails a member a password reset link; success/error surfaced via toast.
 - `useWorkspaceInvites`: fetches pending invites.
-- `useCreateInvite` / `useInviteMember`: creates invites.
+- `useCreateInvite`: creates invites.
 - `useRevokeInvite`: revokes invites.
 - `useInvitePreview`: loads public invite preview data.
 - `useAcceptInvite`: accepts an invite.
@@ -4459,6 +4474,14 @@ Important pieces:
 
 We need it to protect server-rendered app routes, prevent logged-in users from staying on auth pages, and gate the one-time `/setup` route.
 
+### `workspace-role.ts`
+
+Source: [`apps/web/src/lib/workspace-role.ts`](../apps/web/src/lib/workspace-role.ts)
+
+`canManageWorkspace(member)`: true for managers and the administrator.
+
+We need it so every screen decides who bypasses individual permissions the same way.
+
 ### `server-messaging-api.ts`
 
 Source: [`apps/web/src/lib/server-messaging-api.ts`](../apps/web/src/lib/server-messaging-api.ts)
@@ -4545,6 +4568,14 @@ Important helpers:
 - `renderList`
 
 We need it to protect the empty/loading/populated conversation list behavior.
+
+### `MembersList.test.tsx`
+
+Source: [`apps/web/src/components/settings/MembersList.test.tsx`](../apps/web/src/components/settings/MembersList.test.tsx)
+
+Tests who can edit roles, edit members and remove them.
+
+We need it because the screen must match the API's role rules.
 
 ### `WorkspaceSwitcher.test.tsx`
 
@@ -4661,6 +4692,7 @@ Source:
 - [`RequestIdFilterTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/logging/RequestIdFilterTest.java)
 - [`MessagingControllerTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/messaging/MessagingControllerTest.java)
 - [`MessagingServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/messaging/MessagingServiceTest.java)
+- [`ConversationFilterIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/messaging/ConversationFilterIT.java)
 - [`PublicApiAuthenticationEntryPointTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/publicapi/PublicApiAuthenticationEntryPointTest.java)
 - [`PublicApiAuthenticationIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/publicapi/PublicApiAuthenticationIT.java)
 - [`PublicApiControllerTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/publicapi/PublicApiControllerTest.java)
@@ -4677,23 +4709,27 @@ Source:
 - [`SecretServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/SecretServiceTest.java)
 - [`WorkspaceControllerTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/WorkspaceControllerTest.java)
 - [`WorkspaceServiceTest.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/WorkspaceServiceTest.java)
+- [`AdministratorIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/AdministratorIT.java)
+- [`AdministratorMigrationIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/AdministratorMigrationIT.java)
+- [`WorkspaceManagerIT.java`](../apps/api/src/test/java/io/odunlamizo/relayflow/workspace/WorkspaceManagerIT.java)
 
 Unit tests use JUnit 5, Mockito, and AssertJ; controller tests are `@WebMvcTest` with MockMvc. `*IT` classes start the whole app against a Postgres Testcontainer, with the Flyway migrations run by the `test` profile, and only run with `mvn -Pintegration-test verify`.
 
 - `ApplicationIntegrationTest`: shared integration test base with a Spring-managed PostgreSQL container, the real application context and security filters, transactional rollback, and database fixture helpers.
-- `AuthenticationIT`: bootstrap creates the owner and session and rejects a second setup; login sessions persist across requests; login matches the email regardless of case; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens.
+- `AuthenticationIT`: bootstrap creates the administrator and session and rejects a second setup; login sessions persist across requests; login matches the email regardless of case; logout invalidates the session; password reset changes the stored hash and rejects expired or reused tokens; a 2FA challenge stops accepting codes after five wrong ones.
 - `OAuth2UserProvisioningServiceTest`: Google login signs in a returning Google user, links Google to an existing account with the same email, creates an invited user and accepts their invites, and rejects uninvited or unverified emails. `GoogleLoginHandlerTest`: users without 2FA go to the app, users with 2FA lose the session and get a challenge, and failures redirect to the login page with an error code.
 - `BroadcastIT`: a broadcast queues known conversations, skips unknown ones, reuses its `reference`, records a failed send, and completes. `BroadcastServiceTest`: variables are filled and a missing one or a blank result is rejected; unknown, contactless and duplicate recipients are skipped; a broadcast with nothing to send completes; a known reference, or one saved by a concurrent request, returns the existing broadcast; a recipient needs exactly one ID. `BroadcastDispatcherTest`: a sent message is a `SYSTEM` message and marks the recipient sent; a failure records its reason; finished broadcasts are completed after a batch.
 - `ContactLifecycleIT`: merging reassigns identities and conversations and hides the source contact; deletion soft-deletes related data; merging two identities on the same channel is rejected.
 - `RelayFlowApiApplicationIT`: the application context starts against a real database. `RelayFlowApiApplicationSmokeTest`: the main class exists.
 - `HibernateJsonConfigurationTest`: JSON columns read arrays as Java lists.
 - `RequestIdFilterTest`, `LogfmtLayoutTest`, `GelfJsonProviderTest`: request ID reuse and replacement, and the logfmt and GELF output formats.
-- `RateLimitFilterTest`: a public API rejection is a `RATE_LIMITED` problem; an internal one keeps `ErrorResponse`.
+- `RateLimitFilterTest`: a public API rejection is a `RATE_LIMITED` problem; an internal one keeps `ErrorResponse`; percent-encoded paths are limited too.
 - `PublicApiControllerTest`: every public API error code and its status, and broadcast creation (`202`, no recipients, a missing variable, an unknown broadcast). `PublicApiAuthenticationEntryPointTest`: missing and rejected keys. `PublicApiAuthenticationIT`: the same through the real security chain.
+- `AdministratorIT`: only the administrator creates workspaces or transfers the role, and a transfer moves every workspace. `AdministratorMigrationIT`: `V19` picks the oldest workspace's owner, else the oldest account, and makes other owners managers. `WorkspaceManagerIT`: managers manage the workspace and its members, only the administrator adds or removes managers, and a removed member can rejoin.
 - `WorkspaceControllerTest`, `WorkspaceServiceTest`, `SecretServiceTest`: workspace creation rules, contact tag definition rules, and secret encryption, lookup, and conflicts.
 - `ChannelAccountControllerTest`, `ChannelAccountMapperTest`: channel account endpoints, and the webhook URL each provider gets.
 - `ContactServiceTest`, `ContactTagServiceTest`, `ContactAccessServiceTest`, `PhoneNumberNormalizerTest`, `ReservedContactFieldResolverTest`: contact delete and merge webhooks and cleanup, tag rules, whitelist checks, number normalization, and derived reserved fields.
-- `MessagingControllerTest`, `MessagingServiceTest`: conversation and message endpoints, when a reply reopens a closed conversation, and closing one cancelling its workflow runs.
+- `MessagingControllerTest`, `MessagingServiceTest`: conversation and message endpoints, when a reply reopens a closed conversation, closing one cancelling its workflow runs. `ConversationFilterIT`: conversations filtered by channel account, contact, or both.
 - `SseControllerTest`, `WorkspaceSseServiceTest`: the stream's no-transform headers and its retry hint.
 - `TelegramFormatterTest`: Markdown-style markers to Telegram HTML.
 - `FeelHookEvaluatorTest`, `BuiltInHookTest`, `HookServiceTest`, `HookControllerTest`: FEEL evaluation results, the built-in hooks, hook CRUD rules, and the test endpoint.
@@ -4706,7 +4742,7 @@ Unit tests use JUnit 5, Mockito, and AssertJ; controller tests are `@WebMvcTest`
 - `PluginRegistryTest`: loading providers from JARs in the plugin directory, passing them settings, skipping one that fails to load, and rejecting two with the same ID.
 - `VoiceMessageProcessorTest`, `VoiceMessageIT`: a voice note's storage, transcription, and the events it fires for each outcome; a Telegram voice update saved as pending; and audio playback for workspace members only.
 - `AudioProviderResolverTest`: the workspace's transcription and storage plugins and models ahead of the instance's, and the fallbacks when a plugin isn't installed or none is chosen.
-- `ProviderSettingsServiceTest`, `ProviderSettingsControllerTest`, `WorkspaceProviderSettingsIT`: listing the workspace's choices next to the instance's, saving them, rejecting a plugin that isn't installed while keeping one already saved, owner-only changes, and the settings' round trip through the database.
+- `ProviderSettingsServiceTest`, `ProviderSettingsControllerTest`, `WorkspaceProviderSettingsIT`: listing the workspace's choices next to the instance's, saving them, rejecting a plugin that isn't installed while keeping one already saved, manager-only changes, and the settings' round trip through the database.
 
 We need them to protect the behavior each describes; the pre-commit hook runs the unit tests.
 
@@ -4880,7 +4916,7 @@ Source: [`AiAgentConfigurationsController.java`](../apps/api/src/main/java/io/od
 REST controller at `/workspaces/{workspaceId}/ai-agent-configs`.
 
 - `GET`: any workspace member (`assertMember`) — lists every named config in the workspace.
-- `POST`: requires `AI_AGENT_WRITE` permission or owner role — creates a new config.
+- `POST`: requires `AI_AGENT_WRITE` permission or manager role — creates a new config.
 
 ### `AiAgentConfigurationDetailController`
 
@@ -4899,7 +4935,7 @@ Source: [`ChannelAiAgentConfigurationController.java`](../apps/api/src/main/java
 REST controller at `/workspaces/{workspaceId}/channel-accounts/{channelAccountId}/ai-agent-config` — one channel's assignment.
 
 - `GET`: any workspace member (`assertMember`) — `{ configurationId }`, null when the channel has no explicit assignment (it uses the workspace default).
-- `PUT`: requires `AI_AGENT_WRITE` permission or owner role — sets or clears (`configurationId: null`) the channel's assignment.
+- `PUT`: requires `AI_AGENT_WRITE` permission or manager role — sets or clears (`configurationId: null`) the channel's assignment.
 
 ### `ConversationAiDraftController`
 
@@ -5334,13 +5370,13 @@ Each workspace can choose its chat model, transcription, and storage plugins and
 Source: [`ProviderSettingsController.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/providersettings/ProviderSettingsController.java)
 
 - `GET /workspaces/{workspaceId}/provider-settings`: any workspace member — `ProviderSettingsResponse`.
-- `PUT /workspaces/{workspaceId}/provider-settings`: workspace owner — saves an `UpdateProviderSettingsRequest` and returns the new `ProviderSettingsResponse`.
+- `PUT /workspaces/{workspaceId}/provider-settings`: manager only — saves an `UpdateProviderSettingsRequest` and returns the new `ProviderSettingsResponse`.
 
 ### `ProviderSettingsService`
 
 Source: [`ProviderSettingsService.java`](../apps/api/src/main/java/io/odunlamizo/relayflow/providersettings/ProviderSettingsService.java)
 
-`getSettings(workspace)` lists, for each provider type, the workspace's choice, the plugin the instance would use (`LlmClientFactory.instanceProvider()`, `AudioProviderResolver.instanceTranscriptionProvider()`, `instanceStorageProvider()`), and the installed plugins with the workspace's and the instance's model. `updateSettings(workspace, request)` replaces `Workspace.providerSettings`. A blank provider means the instance's, and blank models are dropped. A provider whose plugin isn't installed is a 400, unless it's the one already saved, so an owner can still save other changes after a plugin is removed.
+`getSettings(workspace)` lists, for each provider type, the workspace's choice, the plugin the instance would use (`LlmClientFactory.instanceProvider()`, `AudioProviderResolver.instanceTranscriptionProvider()`, `instanceStorageProvider()`), and the installed plugins with the workspace's and the instance's model. `updateSettings(workspace, request)` replaces `Workspace.providerSettings`. A blank provider means the instance's, and blank models are dropped. A provider whose plugin isn't installed is a 400, unless it's the one already saved, so an administrator can still save other changes after a plugin is removed.
 
 ### Provider Settings DTO Records
 
@@ -5383,7 +5419,7 @@ Both sections render the shared `AiAgentForm`, whose sections are:
 
 `AiAgentForm` takes `onSave`/`isSaving`/`extraAction` as props rather than owning a mutation itself, so the same form works for both creating a new config and updating an existing one. Follows the `GeneralPanel` save-button pattern (disabled until the form differs from the loaded config).
 
-We need it so workspace owners can define multiple agent personas (e.g. a sales agent and a support agent), each with its own routing, escalation behavior, and LLM provider, then pick a default and assign specific channels to specific agents from `ChannelsList`.
+We need it so managers can define multiple agent personas (e.g. a sales agent and a support agent), each with its own routing, escalation behavior, and LLM provider, then pick a default and assign specific channels to specific agents from `ChannelsList`.
 
 ### `AiDraftBanner`
 

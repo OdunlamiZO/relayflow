@@ -109,21 +109,26 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public WorkspaceResponse createWorkspace(CreateWorkspaceRequest request, UUID ownerId) {
+    public WorkspaceResponse createWorkspace(CreateWorkspaceRequest request, UUID administratorId) {
+        if (userRepository.lockAdministrator(administratorId).isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only the administrator can create workspaces");
+        }
+
         Workspace workspace = new Workspace();
         workspace.setName(request.name());
         workspaceRepository.save(workspace);
 
         WorkspaceMember member = new WorkspaceMember();
         member.setWorkspaceId(workspace.getId());
-        member.setUserId(ownerId);
-        member.setRole(WorkspaceRole.OWNER);
+        member.setUserId(administratorId);
+        member.setRole(WorkspaceRole.ADMINISTRATOR);
         workspaceMemberRepository.save(member);
 
         log.info(
                 "Workspace created {} {}",
                 kv("workspaceId", workspace.getId()),
-                kv("ownerUserId", ownerId));
+                kv("administratorUserId", administratorId));
 
         return mapper.toDto(workspace);
     }
@@ -253,55 +258,29 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public WorkspaceMemberResponse inviteWorkspaceMember(
-            UUID workspaceId, String email, Set<WorkspacePermission> permissions) {
-        User user =
-                userRepository
-                        .findByEmail(email)
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                "No user found with email: " + email));
-
-        if (workspaceMemberRepository
-                .findByWorkspaceAndUser(workspaceId, user.getId())
-                .isPresent()) {
-            throw new IllegalArgumentException("User is already a member of this workspace");
-        }
-
-        WorkspacePermission.validateDependencies(permissions);
-
-        WorkspaceMember member = new WorkspaceMember();
-        member.setWorkspaceId(workspaceId);
-        member.setUserId(user.getId());
-        member.setRole(WorkspaceRole.MEMBER);
-        member.setPermissions(permissions);
-        workspaceMemberRepository.save(member);
-
-        log.info(
-                "Member invited {} {}", kv("workspaceId", workspaceId), kv("userId", user.getId()));
-
-        return toMemberResponse(member, user);
-    }
-
-    @Transactional
     public WorkspaceMemberResponse updateWorkspaceMember(
             UUID workspaceId,
             UUID memberId,
             WorkspaceRole role,
-            Set<WorkspacePermission> permissions) {
+            Set<WorkspacePermission> permissions,
+            UUID callerId) {
         WorkspaceMember member =
                 workspaceMemberRepository
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
-        if (role == WorkspaceRole.OWNER) {
+        if (role == WorkspaceRole.ADMINISTRATOR) {
             throw new IllegalArgumentException(
-                    "Ownership can only be transferred via the transfer-ownership endpoint");
+                    "The administrator role can only be transferred for the whole instance");
         }
 
-        if (member.getRole() == WorkspaceRole.OWNER && role != null) {
-            throw new IllegalArgumentException("Cannot demote the owner of the workspace");
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException(
+                    "Cannot change the administrator's role or permissions");
+        }
+
+        if (member.getRole() == WorkspaceRole.MANAGER || role == WorkspaceRole.MANAGER) {
+            assertCallerIsAdministrator(workspaceId, callerId);
         }
 
         WorkspacePermission.validateDependencies(permissions);
@@ -319,14 +298,18 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public void removeWorkspaceMember(UUID workspaceId, UUID memberId) {
+    public void removeWorkspaceMember(UUID workspaceId, UUID memberId, UUID callerId) {
         WorkspaceMember member =
                 workspaceMemberRepository
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
-        if (member.getRole() == WorkspaceRole.OWNER) {
-            throw new IllegalArgumentException("Cannot remove the owner of the workspace");
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException("Cannot remove the administrator");
+        }
+
+        if (member.getRole() == WorkspaceRole.MANAGER) {
+            assertCallerIsAdministrator(workspaceId, callerId);
         }
 
         workspaceMemberRepository.delete(member);
@@ -340,42 +323,45 @@ public class WorkspaceService {
                         .findInWorkspace(workspaceId, memberId)
                         .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
 
+        if (member.getRole() == WorkspaceRole.ADMINISTRATOR) {
+            throw new IllegalArgumentException("Cannot reset the administrator's password");
+        }
+
         passwordResetService.issueForUser(member.getUserId());
     }
 
     @Transactional
-    public void transferOwnership(UUID workspaceId, UUID newOwnerMemberId, UUID callerId) {
-        WorkspaceMember currentOwner =
-                workspaceMemberRepository
-                        .findByWorkspaceAndUser(workspaceId, callerId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
-
-        if (currentOwner.getRole() != WorkspaceRole.OWNER) {
+    public void transferAdministrator(UUID newAdministratorId, UUID callerId) {
+        if (userRepository.revokeAdministratorRole(callerId) == 0) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the workspace owner can transfer ownership");
+                    HttpStatus.FORBIDDEN,
+                    "Only the administrator can transfer the administrator role");
         }
 
-        WorkspaceMember newOwner =
-                workspaceMemberRepository
-                        .findInWorkspace(workspaceId, newOwnerMemberId)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException("Target member not found"));
-
-        if (newOwner.getId().equals(currentOwner.getId())) {
-            throw new IllegalArgumentException("Cannot transfer ownership to yourself");
+        if (newAdministratorId.equals(callerId)) {
+            throw new IllegalArgumentException(
+                    "Cannot transfer the administrator role to yourself");
         }
 
-        currentOwner.setRole(WorkspaceRole.MEMBER);
-        newOwner.setRole(WorkspaceRole.OWNER);
+        if (!userRepository.existsById(newAdministratorId)) {
+            throw new ResourceNotFoundException("User not found");
+        }
 
-        workspaceMemberRepository.save(currentOwner);
-        workspaceMemberRepository.save(newOwner);
+        userRepository.grantAdministratorRole(newAdministratorId);
+
+        List<WorkspaceMember> memberships = workspaceMemberRepository.findByUser(callerId);
+
+        for (WorkspaceMember membership : memberships) {
+            membership.setRole(WorkspaceRole.MANAGER);
+        }
+
+        workspaceMemberRepository.saveAll(memberships);
+        workspaceMemberRepository.grantAdministratorRoleInAllWorkspaces(newAdministratorId);
 
         log.info(
-                "Ownership transferred {} {} {}",
-                kv("workspaceId", workspaceId),
-                kv("previousOwnerMemberId", currentOwner.getId()),
-                kv("newOwnerMemberId", newOwner.getId()));
+                "Administrator role transferred {} {}",
+                kv("previousAdministratorUserId", callerId),
+                kv("newAdministratorUserId", newAdministratorId));
     }
 
     @Transactional
@@ -399,6 +385,20 @@ public class WorkspaceService {
         return workspaceRepository
                 .findById(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
+    }
+
+    private void assertCallerIsAdministrator(UUID workspaceId, UUID callerId) {
+        boolean isAdministrator =
+                workspaceMemberRepository
+                        .findByWorkspaceAndUser(workspaceId, callerId)
+                        .filter(caller -> caller.getRole() == WorkspaceRole.ADMINISTRATOR)
+                        .isPresent();
+
+        if (!isAdministrator) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the administrator can add, change or remove managers");
+        }
     }
 
     private WorkspaceMemberResponse toMemberResponse(WorkspaceMember member, User user) {

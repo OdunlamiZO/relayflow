@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 public class RateLimitFilter extends OncePerRequestFilter {
 
@@ -119,7 +120,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String path = request.getRequestURI();
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
 
         for (RateLimitRule rule : rules) {
             if (PATH_MATCHER.match(rule.path(), path) && !allow(rule, request)) {

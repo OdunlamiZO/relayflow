@@ -48,6 +48,18 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             @Param("contactId") UUID contactId,
             Pageable pageable);
 
+    @Query(
+            """
+            select c from Conversation c
+            where c.workspace.id = :workspaceId
+              and c.channelAccount.id = :channelAccountId
+            order by c.lastMessageAt desc nulls last, c.createdAt desc
+            """)
+    List<Conversation> findByWorkspaceAndChannelAccount(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("channelAccountId") UUID channelAccountId,
+            Pageable pageable);
+
     @Modifying
     @Query("UPDATE Conversation c SET c.deletedAt = :now WHERE c.workspace.id = :workspaceId")
     void softDeleteByWorkspace(@Param("workspaceId") UUID workspaceId, @Param("now") Instant now);

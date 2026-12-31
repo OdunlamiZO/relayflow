@@ -61,7 +61,7 @@ paths:
   /auth/bootstrap:
     post:
       operationId: bootstrap
-      summary: Provision the first admin account and workspace on a fresh instance
+      summary: Provision the first administrator account and workspace on a fresh instance
       description: >
         Public, unauthenticated endpoint that establishes a session on success. Only
         succeeds when no user accounts exist yet; returns 409 once the instance has
@@ -76,7 +76,7 @@ paths:
               $ref: "#/components/schemas/BootstrapRequest"
       responses:
         "200":
-          description: Instance bootstrapped; admin account, workspace, and session created
+          description: Instance bootstrapped; administrator account, workspace, and session created
           content:
             application/json:
               schema:
@@ -325,6 +325,7 @@ paths:
     post:
       operationId: createWorkspace
       summary: Create a new workspace
+      description: Administrator only.
       tags: [Workspaces]
       requestBody:
         required: true
@@ -339,12 +340,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceResponse"
+        "403":
+          description: Only the administrator can create workspaces
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /workspaces/{workspaceId}:
     patch:
       operationId: updateWorkspace
       summary: Rename a workspace
-      description: Owner-only endpoint.
+      description: Manager-only endpoint.
       tags: [Workspaces]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -367,7 +374,7 @@ paths:
       operationId: updateContactFieldDefinitions
       summary: Define the workspace's custom contact field schema
       description: >-
-        Requires the `CONTACT_FIELDS_WRITE` permission or owner role. A field's key can't collide
+        Requires the `CONTACT_FIELDS_WRITE` permission or manager role. A field's key can't collide
         with a reserved key (`displayName`, `firstName`, `lastName`, `phone`, `email`, `country`).
       tags: [Workspaces]
       parameters:
@@ -397,7 +404,7 @@ paths:
       operationId: updateContactTagDefinitions
       summary: Define the workspace's contact tags and their allowed values
       description: >-
-        Replaces the full list. Requires the `CONTACT_FIELDS_WRITE` permission or owner role.
+        Replaces the full list. Requires the `CONTACT_FIELDS_WRITE` permission or manager role.
         Removing a value (or a whole tag) that contacts still have returns `409`.
       tags: [Workspaces]
       parameters:
@@ -446,7 +453,7 @@ paths:
       operationId: updateProviderSettings
       summary: Choose the workspace's chat model, transcription and storage plugins
       description: >-
-        Owner-only. Replaces all of the workspace's provider settings. A plugin that isn't
+        Manager-only. Replaces all of the workspace's provider settings. A plugin that isn't
         installed is rejected, unless it's the one already saved.
       tags: [Workspaces]
       parameters:
@@ -467,14 +474,14 @@ paths:
         "400":
           description: A chosen plugin isn't installed
         "403":
-          description: Not a workspace owner
+          description: Not a manager
 
   /workspaces/{workspaceId}/contact-access:
     put:
       operationId: updateContactAccess
       summary: Set who can message the workspace and the default country for phone numbers
       description: >-
-        Owner-only. In `WHITELIST` mode, messages from numbers not on the whitelist are ignored
+        Manager-only. In `WHITELIST` mode, messages from numbers not on the whitelist are ignored
         and nothing is stored. `phoneRegion` is a two-letter country code used to read numbers
         written without a country code.
       tags: [Workspaces]
@@ -504,7 +511,7 @@ paths:
     get:
       operationId: listWhitelist
       summary: List whitelisted phone numbers, newest first
-      description: Owner-only.
+      description: Manager-only.
       tags: [Workspaces]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -521,7 +528,7 @@ paths:
       operationId: addToWhitelist
       summary: Add phone numbers to the whitelist
       description: >-
-        Owner-only. Numbers are stored in E.164 format. Numbers already on the list are skipped;
+        Manager-only. Numbers are stored in E.164 format. Numbers already on the list are skipped;
         if any number is invalid, nothing is added.
       tags: [Workspaces]
       parameters:
@@ -552,7 +559,7 @@ paths:
     delete:
       operationId: removeFromWhitelist
       summary: Remove a phone number from the whitelist
-      description: Owner-only.
+      description: Manager-only.
       tags: [Workspaces]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -582,39 +589,15 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/WorkspaceMemberResponse"
-    post:
-      operationId: inviteWorkspaceMemberDirectly
-      summary: Add or invite a workspace member directly by email
-      tags: [WorkspaceMembers]
-      parameters:
-        - $ref: "#/components/parameters/workspaceIdPath"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/InviteMemberRequest"
-      responses:
-        "201":
-          description: Workspace member added
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceMemberResponse"
-        "409":
-          description: User is already a member of this workspace
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
 
   /workspaces/{workspaceId}/members/{memberId}:
     patch:
       operationId: updateWorkspaceMember
       summary: Update a workspace member role or permissions
       description: >
-        Owner-only endpoint. Direct promotion to OWNER is rejected; ownership must be
-        transferred through `/workspaces/{workspaceId}/owner`.
+        Manager-only endpoint; only the administrator can add, change or remove managers.
+        The administrator can't be changed here, and promoting to ADMINISTRATOR is rejected:
+        that role is transferred for the whole instance through `/administrator`.
       tags: [WorkspaceMembers]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -638,7 +621,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkspaceMemberResponse"
         "409":
-          description: Invalid role update, such as direct owner promotion or owner demotion
+          description: Invalid role update, such as promoting to ADMINISTRATOR or changing the administrator
           content:
             application/json:
               schema:
@@ -659,7 +642,7 @@ paths:
         "204":
           description: Workspace member removed
         "409":
-          description: Cannot remove the workspace owner
+          description: Cannot remove the administrator
           content:
             application/json:
               schema:
@@ -669,7 +652,7 @@ paths:
     post:
       operationId: generateMemberPasswordReset
       summary: Email a member a password reset link
-      description: Owner-only.
+      description: Manager-only.
       tags: [Workspaces]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -683,40 +666,40 @@ paths:
         "204":
           description: Reset link sent
 
-  /workspaces/{workspaceId}/owner:
+  /administrator:
     put:
-      operationId: transferWorkspaceOwnership
-      summary: Transfer workspace ownership to another member
+      operationId: transferAdministrator
+      summary: Transfer the instance and all its workspaces to another user
       description: >
-        Owner-only endpoint. The current owner is demoted to MEMBER and the target
-        member becomes OWNER. The target must already be a member of the workspace.
-      tags: [WorkspaceMembers]
+        Administrator only. The new administrator gets that role in every workspace,
+        including ones they weren't in. The previous administrator stays in their
+        workspaces as a MANAGER.
+      tags: [Workspaces]
       parameters:
-        - $ref: "#/components/parameters/workspaceIdPath"
-        - name: memberId
+        - name: userId
           in: query
           required: true
           schema:
             type: string
             format: uuid
-          description: Workspace member ID that should become the new owner.
+          description: User ID of the new administrator.
       responses:
         "204":
-          description: Ownership transferred
-        "409":
-          description: Invalid transfer, such as transferring ownership to yourself
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+          description: Administrator role transferred
         "403":
-          description: Only the current workspace owner can transfer ownership
+          description: Only the administrator can transfer the administrator role
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Target member not found in the workspace
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The administrator role can't be transferred to yourself
           content:
             application/json:
               schema:
@@ -873,7 +856,7 @@ paths:
     get:
       operationId: listWebhooks
       summary: List the workspace's webhooks
-      description: Requires the `WEBHOOKS_WRITE` permission or owner role.
+      description: Requires the `WEBHOOKS_WRITE` permission or manager role.
       tags: [Webhooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -890,7 +873,7 @@ paths:
       operationId: createWebhook
       summary: Create a webhook
       description: >-
-        Requires the `WEBHOOKS_WRITE` permission or owner role. The signing secret is returned once
+        Requires the `WEBHOOKS_WRITE` permission or manager role. The signing secret is returned once
         in `generatedSecret`. URLs that resolve to loopback, link-local, private, multicast, or
         wildcard addresses are rejected.
       tags: [Webhooks]
@@ -920,7 +903,7 @@ paths:
     put:
       operationId: updateWebhook
       summary: Update a webhook
-      description: Requires the `WEBHOOKS_WRITE` permission or owner role.
+      description: Requires the `WEBHOOKS_WRITE` permission or manager role.
       tags: [Webhooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -952,7 +935,7 @@ paths:
     delete:
       operationId: deleteWebhook
       summary: Delete a webhook
-      description: Requires the `WEBHOOKS_WRITE` permission or owner role.
+      description: Requires the `WEBHOOKS_WRITE` permission or manager role.
       tags: [Webhooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -970,7 +953,7 @@ paths:
     post:
       operationId: rotateWebhookSecret
       summary: Rotate a webhook's signing secret
-      description: Requires the `WEBHOOKS_WRITE` permission or owner role.
+      description: Requires the `WEBHOOKS_WRITE` permission or manager role.
       tags: [Webhooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -993,7 +976,7 @@ paths:
       operationId: listSecrets
       summary: List the workspace's secrets
       description: >-
-        Requires the `SECRETS_WRITE` permission or owner role. Values are never returned.
+        Requires the `SECRETS_WRITE` permission or manager role. Values are never returned.
       tags: [Secrets]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -1010,7 +993,7 @@ paths:
       operationId: createSecret
       summary: Create a secret
       description: >-
-        Requires the `SECRETS_WRITE` permission or owner role. Referenced in HTTP Request nodes and
+        Requires the `SECRETS_WRITE` permission or manager role. Referenced in HTTP Request nodes and
         knowledge sources as `{{secrets.NAME}}`; the value is encrypted at rest.
       tags: [Secrets]
       parameters:
@@ -1039,7 +1022,7 @@ paths:
     put:
       operationId: updateSecret
       summary: Rename a secret and replace its value
-      description: Requires the `SECRETS_WRITE` permission or owner role. The old value can't be recovered.
+      description: Requires the `SECRETS_WRITE` permission or manager role. The old value can't be recovered.
       tags: [Secrets]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -1071,7 +1054,7 @@ paths:
     delete:
       operationId: deleteSecret
       summary: Delete a secret
-      description: Requires the `SECRETS_WRITE` permission or owner role.
+      description: Requires the `SECRETS_WRITE` permission or manager role.
       tags: [Secrets]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -1089,7 +1072,7 @@ paths:
     get:
       operationId: listKnowledgeSources
       summary: List the workspace's knowledge sources
-      description: Requires the `AI_AGENT_WRITE` permission or owner role.
+      description: Requires the `AI_AGENT_WRITE` permission or manager role.
       tags: [KnowledgeSources]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -1106,7 +1089,7 @@ paths:
       operationId: createKnowledgeSource
       summary: Create a knowledge source
       description: >-
-        Requires the `AI_AGENT_WRITE` permission or owner role. A GET endpoint returning JSON, whose
+        Requires the `AI_AGENT_WRITE` permission or manager role. A GET endpoint returning JSON, whose
         values an AI agent's knowledge base includes as `{{sources.NAME.path}}`. The URL and headers
         can use `{{secrets.NAME}}`.
       tags: [KnowledgeSources]
@@ -1137,7 +1120,7 @@ paths:
       operationId: testKnowledgeSource
       summary: Fetch an unsaved knowledge source once
       description: >-
-        Requires the `AI_AGENT_WRITE` permission or owner role. Skips the cache. `body` is the
+        Requires the `AI_AGENT_WRITE` permission or manager role. Skips the cache. `body` is the
         formatted JSON response, or the raw text when it isn't JSON, cut to 20,000 characters.
       tags: [KnowledgeSources]
       parameters:
@@ -1161,7 +1144,7 @@ paths:
       operationId: previewKnowledge
       summary: Fill a knowledge text with live values
       description: >-
-        Requires the `AI_AGENT_WRITE` permission or owner role. A value that can't be filled becomes
+        Requires the `AI_AGENT_WRITE` permission or manager role. A value that can't be filled becomes
         `(unavailable)` and is explained in `failures`.
       tags: [KnowledgeSources]
       parameters:
@@ -1185,7 +1168,7 @@ paths:
       operationId: listKnowledgeSourceFields
       summary: List a knowledge source's fields
       description: >-
-        Requires the `AI_AGENT_WRITE` permission or owner role. Fetches the source through its
+        Requires the `AI_AGENT_WRITE` permission or manager role. Fetches the source through its
         cache and lists each value's path with its current value. Only the first item of an array
         is used, and at most 200 fields are listed. A failed fetch returns no fields and the error.
       tags: [KnowledgeSources]
@@ -1216,7 +1199,7 @@ paths:
       operationId: updateKnowledgeSource
       summary: Update a knowledge source
       description: >-
-        Requires the `AI_AGENT_WRITE` permission or owner role. Renaming is refused while an AI
+        Requires the `AI_AGENT_WRITE` permission or manager role. Renaming is refused while an AI
         agent's knowledge base uses the source.
       tags: [KnowledgeSources]
       parameters:
@@ -1255,7 +1238,7 @@ paths:
     delete:
       operationId: deleteKnowledgeSource
       summary: Delete a knowledge source
-      description: Requires the `AI_AGENT_WRITE` permission or owner role.
+      description: Requires the `AI_AGENT_WRITE` permission or manager role.
       tags: [KnowledgeSources]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -1327,7 +1310,7 @@ paths:
     delete:
       operationId: deleteChannelAccount
       summary: Delete a channel account
-      description: Requires the `CHANNELS_DELETE` permission or owner role.
+      description: Requires the `CHANNELS_DELETE` permission or manager role.
       tags: [ChannelAccounts]
       parameters:
         - name: id
@@ -1353,7 +1336,7 @@ paths:
       summary: Disconnect a channel account
       description: >-
         Sets the account to `DISABLED` without deleting it; reconnect re-enables it. Requires the
-        `CHANNELS_WRITE` permission or owner role.
+        `CHANNELS_WRITE` permission or manager role.
       tags: [ChannelAccounts]
       parameters:
         - $ref: "#/components/parameters/idPath"
@@ -1471,7 +1454,7 @@ paths:
         Also deletes the contact's channel identities, conversations, and messages, discards
         pending AI drafts, and fails running or waiting workflow runs in those conversations.
         If the person messages again, they start as a new contact. Sends `contact.deleted`.
-        Requires the `CONTACTS_DELETE` permission or owner role.
+        Requires the `CONTACTS_DELETE` permission or manager role.
       tags: [Contacts]
       parameters:
         - name: id
@@ -1496,7 +1479,7 @@ paths:
       operationId: updateContactCustomFields
       summary: Update a contact's custom field values
       description: >-
-        Requires the `CONTACT_FIELDS_WRITE` permission or owner role. Accepts the full set of
+        Requires the `CONTACT_FIELDS_WRITE` permission or manager role. Accepts the full set of
         field values (reserved and workspace-defined); the response's `customFields` merges these
         explicitly-stored values with any auto-derived reserved values (e.g. phone from a
         WhatsApp identity) that weren't explicitly overridden.
@@ -1535,7 +1518,7 @@ paths:
       summary: Set or clear contact tags
       description: >-
         Sets each given tag to its value; a blank or null value clears the tag. Tags not in the
-        body are left unchanged. Requires the `CONTACT_FIELDS_WRITE` permission or owner role.
+        body are left unchanged. Requires the `CONTACT_FIELDS_WRITE` permission or manager role.
         Sends `contact.updated` when the tags change.
       tags: [Contacts]
       parameters:
@@ -2007,7 +1990,7 @@ paths:
     post:
       operationId: createHook
       summary: Create a custom hook
-      description: Requires the `WORKFLOWS_WRITE` permission or owner role.
+      description: Requires the `WORKFLOWS_WRITE` permission or manager role.
       tags: [Hooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2058,7 +2041,7 @@ paths:
     post:
       operationId: testHook
       summary: Evaluate an unsaved hook expression against a sample value
-      description: Requires the `WORKFLOWS_WRITE` permission or owner role.
+      description: Requires the `WORKFLOWS_WRITE` permission or manager role.
       tags: [Hooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2080,7 +2063,7 @@ paths:
     put:
       operationId: updateHook
       summary: Update a custom hook
-      description: Requires the `WORKFLOWS_WRITE` permission or owner role.
+      description: Requires the `WORKFLOWS_WRITE` permission or manager role.
       tags: [Hooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2118,7 +2101,7 @@ paths:
     delete:
       operationId: deleteHook
       summary: Delete a custom hook
-      description: Requires the `WORKFLOWS_WRITE` permission or owner role.
+      description: Requires the `WORKFLOWS_WRITE` permission or manager role.
       tags: [Hooks]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2159,7 +2142,7 @@ paths:
     post:
       operationId: createAiAgentConfiguration
       summary: Create an AI agent
-      description: Requires the `AI_AGENT_WRITE` permission or owner role.
+      description: Requires the `AI_AGENT_WRITE` permission or manager role.
       tags: [AiAgent]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2181,7 +2164,7 @@ paths:
     put:
       operationId: updateAiAgentConfiguration
       summary: Update an AI agent
-      description: Requires the `AI_AGENT_WRITE` permission or owner role.
+      description: Requires the `AI_AGENT_WRITE` permission or manager role.
       tags: [AiAgent]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2213,7 +2196,7 @@ paths:
     delete:
       operationId: deleteAiAgentConfiguration
       summary: Delete an AI agent
-      description: Requires the `AI_AGENT_WRITE` permission or owner role.
+      description: Requires the `AI_AGENT_WRITE` permission or manager role.
       tags: [AiAgent]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2233,7 +2216,7 @@ paths:
       summary: Make an AI agent the workspace default
       description: >-
         The default agent handles channels without their own assignment. Requires the
-        `AI_AGENT_WRITE` permission or owner role.
+        `AI_AGENT_WRITE` permission or manager role.
       tags: [AiAgent]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -2277,7 +2260,7 @@ paths:
       summary: Assign an AI agent to a channel
       description: >-
         A null `configurationId` falls back to the workspace default. Requires the `AI_AGENT_WRITE`
-        permission or owner role.
+        permission or manager role.
       tags: [AiAgent]
       parameters:
         - $ref: "#/components/parameters/workspaceIdPath"
@@ -3036,7 +3019,7 @@ components:
 
     WorkspaceRole:
       type: string
-      enum: [OWNER, MEMBER]
+      enum: [ADMINISTRATOR, MANAGER, MEMBER]
 
     WorkspacePermission:
       type: string
@@ -3453,19 +3436,6 @@ components:
         otp:
           type: string
 
-    InviteMemberRequest:
-      type: object
-      required: [email, permissions]
-      properties:
-        email:
-          type: string
-          format: email
-        permissions:
-          type: array
-          uniqueItems: true
-          items:
-            $ref: "#/components/schemas/WorkspacePermission"
-
     UpdateMemberRequest:
       type: object
       required: [permissions]
@@ -3733,7 +3703,7 @@ components:
 
     AuthenticatedUserResponse:
       type: object
-      required: [authenticated, twoFactorRequired]
+      required: [authenticated, twoFactorRequired, administrator]
       properties:
         authenticated:
           type: boolean
@@ -3757,6 +3727,9 @@ components:
           type: string
           nullable: true
           description: Short-lived token passed to `/auth/login/2fa`.
+        administrator:
+          type: boolean
+          description: True for the user who owns the instance and all its workspaces.
 
     InstanceStatusResponse:
       type: object

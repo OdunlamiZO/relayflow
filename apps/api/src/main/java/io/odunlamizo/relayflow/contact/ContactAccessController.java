@@ -54,7 +54,7 @@ public class ContactAccessController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody UpdateContactAccessRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return workspaceMapper.toDto(
                 contactAccessService.updateSettings(
@@ -66,7 +66,7 @@ public class ContactAccessController {
     @GetMapping("/whitelist")
     List<WhitelistedPhoneNumberResponse> listWhitelist(
             @PathVariable UUID workspaceId, Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return contactAccessService.listWhitelist(workspaceId);
     }
@@ -77,7 +77,7 @@ public class ContactAccessController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody AddWhitelistedPhoneNumbersRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return contactAccessService.addToWhitelist(
                 workspaceService.getWorkspace(workspaceId), request.phoneNumbers());
@@ -89,7 +89,7 @@ public class ContactAccessController {
             @PathVariable UUID workspaceId,
             @PathVariable UUID entryId,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         contactAccessService.removeFromWhitelist(workspaceId, entryId);
     }

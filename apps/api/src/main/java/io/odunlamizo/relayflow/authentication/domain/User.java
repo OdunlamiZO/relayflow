@@ -39,6 +39,9 @@ public class User {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    @Column(name = "administrator", nullable = false)
+    private boolean administrator;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

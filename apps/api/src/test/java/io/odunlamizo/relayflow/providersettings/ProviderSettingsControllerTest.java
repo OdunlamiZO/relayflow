@@ -38,11 +38,11 @@ class ProviderSettingsControllerTest {
     @MockBean private SecurityUtils securityUtils;
 
     @Test
-    void onlyAnOwnerCanChangeTheProviders() throws Exception {
+    void onlyAnAdministratorCanChangeTheProviders() throws Exception {
         UUID workspaceId = UUID.randomUUID();
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required"))
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Manager required"))
                 .when(authorizationService)
-                .assertOwner(eq(workspaceId), any());
+                .assertManager(eq(workspaceId), any());
 
         mockMvc.perform(
                         put("/workspaces/{workspaceId}/provider-settings", workspaceId)

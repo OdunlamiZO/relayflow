@@ -22,6 +22,7 @@ import io.odunlamizo.relayflow.workspace.repository.WorkspaceMemberRepository;
 import io.odunlamizo.relayflow.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -226,12 +227,7 @@ public class WorkspaceInviteService {
         }
 
         if (memberRepository.findByWorkspaceAndUser(invite.getWorkspaceId(), userId).isEmpty()) {
-            WorkspaceMember member = new WorkspaceMember();
-            member.setWorkspaceId(invite.getWorkspaceId());
-            member.setUserId(userId);
-            member.setRole(WorkspaceRole.MEMBER);
-            member.setPermissions(Set.copyOf(invite.getPermissions()));
-            memberRepository.save(member);
+            addMember(invite.getWorkspaceId(), userId, invite.getPermissions());
         }
 
         invite.setAcceptedAt(Instant.now());
@@ -258,6 +254,20 @@ public class WorkspaceInviteService {
                 .filter(invite -> invite.status() == InviteStatus.PENDING)
                 .map(invite -> acceptInvite(invite.getToken(), user.getId()))
                 .toList();
+    }
+
+    private void addMember(UUID workspaceId, UUID userId, Set<WorkspacePermission> permissions) {
+        memberRepository.restoreMembership(workspaceId, userId);
+
+        WorkspaceMember member =
+                memberRepository
+                        .findByWorkspaceAndUser(workspaceId, userId)
+                        .orElseGet(WorkspaceMember::new);
+        member.setWorkspaceId(workspaceId);
+        member.setUserId(userId);
+        member.setRole(WorkspaceRole.MEMBER);
+        member.setPermissions(new LinkedHashSet<>(permissions));
+        memberRepository.save(member);
     }
 
     private String resolveDisplayName(UUID userId) {

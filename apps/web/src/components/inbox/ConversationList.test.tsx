@@ -48,13 +48,13 @@ vi.mock("@/hooks/use-channel-accounts", () => ({
     mockUseChannelAccounts(...callArguments),
 }));
 
-const ownerMember = {
+const administratorMember = {
   id: "member-1",
   userId: "user-1",
-  email: "owner@example.com",
-  displayName: "Owner",
+  email: "administrator@example.com",
+  displayName: "Administrator",
   avatarUrl: null,
-  role: "OWNER" as const,
+  role: "ADMINISTRATOR" as const,
   permissions: [],
   joinedAt: "2026-05-26T09:00:00Z",
 };
@@ -83,7 +83,7 @@ function renderList(props?: { selectedId?: string }) {
 
 describe("ConversationList", () => {
   beforeEach(() => {
-    mockUseCurrentMember.mockReturnValue(ownerMember);
+    mockUseCurrentMember.mockReturnValue(administratorMember);
     mockUseChannelAccounts.mockReturnValue({ data: undefined });
   });
 
@@ -140,7 +140,7 @@ describe("ConversationList", () => {
 
   it("disables the connect-channel button for a member without channel access", () => {
     mockUseCurrentMember.mockReturnValue({
-      ...ownerMember,
+      ...administratorMember,
       role: "MEMBER",
       permissions: [],
     });

@@ -5,7 +5,6 @@ package io.odunlamizo.relayflow.workspace;
 import io.odunlamizo.relayflow.authentication.SecurityUtils;
 import io.odunlamizo.relayflow.workspace.domain.WorkspaceMember;
 import io.odunlamizo.relayflow.workspace.domain.WorkspacePermission;
-import io.odunlamizo.relayflow.workspace.domain.WorkspaceRole;
 import io.odunlamizo.relayflow.workspace.repository.WorkspaceMemberRepository;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -30,7 +29,7 @@ public class WorkspaceAuthorizationService {
             UUID workspaceId, Authentication authentication, WorkspacePermission permission) {
         WorkspaceMember member = resolveMember(workspaceId, authentication);
 
-        if (member.getRole() == WorkspaceRole.OWNER) {
+        if (member.getRole().canManageWorkspace()) {
             return;
         }
 
@@ -44,19 +43,11 @@ public class WorkspaceAuthorizationService {
         resolveMember(workspaceId, authentication);
     }
 
-    public void assertOwner(UUID workspaceId, Authentication authentication) {
+    public void assertManager(UUID workspaceId, Authentication authentication) {
         WorkspaceMember member = resolveMember(workspaceId, authentication);
 
-        if (member.getRole() != WorkspaceRole.OWNER) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required");
-        }
-    }
-
-    public void assertOwnerOfAnyWorkspace(Authentication authentication) {
-        UUID userId = securityUtils.resolveUserId(authentication);
-
-        if (!workspaceMemberRepository.existsByUserAndRole(userId, WorkspaceRole.OWNER)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required");
+        if (!member.getRole().canManageWorkspace()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Manager required");
         }
     }
 

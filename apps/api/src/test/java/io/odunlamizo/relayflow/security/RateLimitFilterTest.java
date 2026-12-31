@@ -12,6 +12,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.odunlamizo.relayflow.publicapi.PublicApiProblemWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.MediaType;
@@ -63,6 +65,17 @@ class RateLimitFilterTest {
         assertThat(response.getHeader("Retry-After")).isEqualTo("60");
         assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         assertThat(body.get("code").asText()).isEqualTo("RATE_LIMITED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/auth/%6Cogin", "/auth/%6Cogin/2fa", "/%70ublic/v1/conversations"})
+    void encodedPathsAreRateLimited(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        assertThat(response.getStatus()).isEqualTo(429);
     }
 
     @Test

@@ -4,7 +4,6 @@ package io.odunlamizo.relayflow.workspace;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -95,9 +94,11 @@ class WorkspaceControllerTest {
 
     @Test
     void createWorkspaceReturns403WhenCallerOwnsNoWorkspace() throws Exception {
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Workspace owner required"))
-                .when(workspaceAuthorizationService)
-                .assertOwnerOfAnyWorkspace(any());
+        when(workspaceService.createWorkspace(any(CreateWorkspaceRequest.class), any()))
+                .thenThrow(
+                        new ResponseStatusException(
+                                HttpStatus.FORBIDDEN,
+                                "Only the administrator can create workspaces"));
 
         mockMvc.perform(
                         post("/workspaces")

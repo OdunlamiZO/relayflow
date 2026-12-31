@@ -59,7 +59,7 @@ function SignupPageContent() {
           You need an invite
         </h1>
         <p className="mt-2 text-sm text-neutral-500">
-          Ask your workspace owner for an invite link to create an account.
+          Ask a workspace manager for an invite link to create an account.
         </p>
         <Link
           href="/login"

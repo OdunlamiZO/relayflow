@@ -131,6 +131,10 @@ public class MessagingService {
             results =
                     conversationRepository.findByWorkspaceAndContact(
                             workspaceId, contactId, PageRequest.of(page, pageSize + 1));
+        } else if (channelAccountId != null) {
+            results =
+                    conversationRepository.findByWorkspaceAndChannelAccount(
+                            workspaceId, channelAccountId, PageRequest.of(page, pageSize + 1));
         } else {
             results =
                     conversationRepository.findByWorkspace(

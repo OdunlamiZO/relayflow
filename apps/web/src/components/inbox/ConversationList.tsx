@@ -10,6 +10,7 @@ import { useAuthentication } from "@/hooks/use-authentication";
 import { useChannelAccounts } from "@/hooks/use-channel-accounts";
 import { useConversations } from "@/hooks/use-conversations";
 import { useCurrentMember } from "@/hooks/use-current-member";
+import { canManageWorkspace } from "@/lib/workspace-role";
 
 import { ConversationItem } from "./ConversationItem";
 
@@ -50,7 +51,7 @@ export function ConversationList({
     ) ?? false;
 
   const canConnectChannel =
-    currentMember?.role === "OWNER" ||
+    canManageWorkspace(currentMember) ||
     currentMember?.permissions.includes("CHANNELS_WRITE") === true;
 
   function handleScroll() {

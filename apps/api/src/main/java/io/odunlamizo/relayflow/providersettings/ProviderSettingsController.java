@@ -50,7 +50,7 @@ public class ProviderSettingsController {
             @PathVariable UUID workspaceId,
             @Valid @RequestBody UpdateProviderSettingsRequest request,
             Authentication authentication) {
-        authorizationService.assertOwner(workspaceId, authentication);
+        authorizationService.assertManager(workspaceId, authentication);
 
         return providerSettingsService.updateSettings(
                 workspaceService.getWorkspace(workspaceId), request);
